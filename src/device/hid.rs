@@ -194,7 +194,9 @@ fn describe(path: Vec<u16>) -> Option<Interface> {
         let mut attributes: HIDD_ATTRIBUTES = zeroed();
         attributes.Size = size_of::<HIDD_ATTRIBUTES>() as u32;
         let mut preparsed = 0;
-        if !HidD_GetAttributes(handle, &mut attributes) || !HidD_GetPreparsedData(handle, &mut preparsed) {
+        if HidD_GetAttributes(handle, &mut attributes) == 0
+            || HidD_GetPreparsedData(handle, &mut preparsed) == 0
+        {
             return None;
         }
         let mut caps: HIDP_CAPS = zeroed();
