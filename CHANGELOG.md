@@ -4,6 +4,12 @@ All notable changes to Phantom Switch. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Each release's notes on GitHub are its section here.
 
+## [1.1.1] - 2026-12-22
+
+### Changed
+
+- Built with Rust 1.100.1 and up-to-date dependencies, `windows-sys` 0.101 among them. Nothing changes in what the app does or how it looks.
+
 ## [1.1.0] - 2026-11-10
 
 ### Added
@@ -85,6 +91,7 @@ This is a pre-release: every read is verified on a real ATK Phantom Ultimate (BI
 
 This is a pre-release: every read is verified on a real ATK Phantom Ultimate (BITMOUSE firmware), wired and through its 8K receiver, but switching from the app is not yet.
 
+[1.1.1]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.1.1
 [1.1.0]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.1.0
 [1.0.0]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.0.0
 [0.3.1]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v0.3.1
