@@ -8,11 +8,12 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
-    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
+    SetupDiGetDeviceInterfaceDetailW,
 };
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
-    HIDD_ATTRIBUTES, HIDP_CAPS, HIDP_STATUS_SUCCESS, HidD_FlushQueue, HidD_FreePreparsedData, HidD_GetAttributes,
-    HidD_GetHidGuid, HidD_GetPreparsedData, HidP_GetCaps,
+    HIDD_ATTRIBUTES, HIDP_CAPS, HIDP_STATUS_SUCCESS, HidD_FlushQueue, HidD_FreePreparsedData,
+    HidD_GetAttributes, HidD_GetHidGuid, HidD_GetPreparsedData, HidP_GetCaps,
 };
 use windows_sys::Win32::Foundation::{
     ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
@@ -110,8 +111,9 @@ impl Link {
     fn write(&mut self, report: &[u8]) -> Result<(), Disconnected> {
         let mut overlapped = self.overlapped();
         // SAFETY: `overlapped` and `report` live until the write ends or is cancelled.
-        let started =
-            unsafe { WriteFile(self.raw(), report.as_ptr(), report.len() as u32, null_mut(), &mut overlapped) };
+        let started = unsafe {
+            WriteFile(self.raw(), report.as_ptr(), report.len() as u32, null_mut(), &mut overlapped)
+        };
         match self.finish(started, &overlapped, WRITE_WAIT_MS)? {
             Some(_) => Ok(()),
             None => Err(Disconnected),
@@ -122,8 +124,9 @@ impl Link {
     fn read(&mut self, buffer: &mut [u8], wait: Duration) -> Result<Option<usize>, Disconnected> {
         let mut overlapped = self.overlapped();
         // SAFETY: `overlapped` and `buffer` live until the read ends or is cancelled.
-        let started =
-            unsafe { ReadFile(self.raw(), buffer.as_mut_ptr(), buffer.len() as u32, null_mut(), &mut overlapped) };
+        let started = unsafe {
+            ReadFile(self.raw(), buffer.as_mut_ptr(), buffer.len() as u32, null_mut(), &mut overlapped)
+        };
         let millis = wait.as_millis().clamp(1, u128::from(u32::MAX)) as u32;
         self.finish(started, &overlapped, millis)
     }
@@ -139,7 +142,12 @@ impl Link {
 
     /// Waits for an overlapped operation: its bytes, `None` if it did not end in time (and is
     /// cancelled), or `Disconnected` if it failed.
-    fn finish(&self, started: i32, overlapped: &OVERLAPPED, millis: u32) -> Result<Option<usize>, Disconnected> {
+    fn finish(
+        &self,
+        started: i32,
+        overlapped: &OVERLAPPED,
+        millis: u32,
+    ) -> Result<Option<usize>, Disconnected> {
         // SAFETY: `overlapped` is that of the operation just started on this handle.
         unsafe {
             if started == 0 && GetLastError() != ERROR_IO_PENDING {
@@ -163,7 +171,15 @@ impl Link {
 fn open_file(path: &[u16], access: u32, flags: u32) -> Option<OwnedHandle> {
     // SAFETY: `path` is NUL-terminated; the handle goes into an `OwnedHandle`.
     let handle = unsafe {
-        CreateFileW(path.as_ptr(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, flags, null_mut())
+        CreateFileW(
+            path.as_ptr(),
+            access,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            null(),
+            OPEN_EXISTING,
+            flags,
+            null_mut(),
+        )
     };
     // SAFETY: a valid handle just opened, owned by nobody else.
     (handle != INVALID_HANDLE_VALUE).then(|| unsafe { OwnedHandle::from_raw_handle(handle) })
@@ -178,7 +194,9 @@ fn describe(path: Vec<u16>) -> Option<Interface> {
         let mut attributes: HIDD_ATTRIBUTES = zeroed();
         attributes.Size = size_of::<HIDD_ATTRIBUTES>() as u32;
         let mut preparsed = 0;
-        if !HidD_GetAttributes(handle, &mut attributes) || !HidD_GetPreparsedData(handle, &mut preparsed) {
+        if HidD_GetAttributes(handle, &mut attributes) == 0
+            || HidD_GetPreparsedData(handle, &mut preparsed) == 0
+        {
             return None;
         }
         let mut caps: HIDP_CAPS = zeroed();

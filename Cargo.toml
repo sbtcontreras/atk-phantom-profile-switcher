@@ -13,7 +13,7 @@ name = "PhantomSwitch"
 path = "src/main.rs"
 
 [dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_HumanInterfaceDevice",
   "Win32_Globalization",
@@ -42,16 +42,23 @@ members = ["tools/icon", "tools/sign"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 license = "MIT"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
-undocumented_unsafe_blocks = "warn"
-unwrap_used = "warn"
-expect_used = "warn"
+# Panics and debugging leftovers stay out of the code (tests may use them: `clippy.toml`).
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+# Every `unsafe` says why it holds; a lint is silenced only with `#[expect(…, reason = "…")]`.
+undocumented_unsafe_blocks = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
 
 [profile.release]
 opt-level = "s"
@@ -59,3 +66,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[profile.dev]
+debug = "line-tables-only"

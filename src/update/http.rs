@@ -7,10 +7,10 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Networking::WinHttp::{
     INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_COOKIES,
-    WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
-    WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
+    WINHTTP_DISABLE_REDIRECTS, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_DISABLE_FEATURE,
+    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle,
+    WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable, WinHttpQueryHeaders,
+    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
 };
 
 use super::{Unreachable, Version};
@@ -55,8 +55,13 @@ impl Exchange {
         // SAFETY: NUL-terminated strings that live through each call; each handle goes into a
         // `Handle`, closed when dropped.
         unsafe {
-            let session =
-                Handle::new(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
+            let session = Handle::new(WinHttpOpen(
+                agent.as_ptr(),
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                null(),
+                null(),
+                0,
+            ))?;
             WinHttpSetTimeouts(session.0, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS);
             let connection =
                 Handle::new(WinHttpConnect(session.0, wide(host).as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0))?;
@@ -86,7 +91,14 @@ impl Exchange {
         let flags = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
         // SAFETY: a request with its answer, and room for the number.
         let read = unsafe {
-            WinHttpQueryHeaders(self.request.0, flags, null(), (&raw mut status).cast(), &mut size, null_mut())
+            WinHttpQueryHeaders(
+                self.request.0,
+                flags,
+                null(),
+                (&raw mut status).cast(),
+                &mut size,
+                null_mut(),
+            )
         };
         if read == 0 { Err(Unreachable) } else { Ok(status) }
     }
@@ -127,8 +139,9 @@ impl Exchange {
             body.resize(start + available as usize, 0);
             let mut read = 0u32;
             // SAFETY: `available` bytes of room from `start`.
-            let ok =
-                unsafe { WinHttpReadData(self.request.0, body[start..].as_mut_ptr().cast(), available, &mut read) };
+            let ok = unsafe {
+                WinHttpReadData(self.request.0, body[start..].as_mut_ptr().cast(), available, &mut read)
+            };
             if ok == 0 {
                 return Err(Unreachable);
             }

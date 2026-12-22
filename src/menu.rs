@@ -6,9 +6,9 @@ use std::ptr::null;
 
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CheckMenuRadioItem, CreatePopupMenu, DestroyMenu, HMENU, MENUITEMINFOW, MF_BYCOMMAND, MF_CHECKED,
-    MF_GRAYED, MF_SEPARATOR, MF_STRING, MIIM_BITMAP, PostMessageW, SetForegroundWindow, SetMenuDefaultItem,
-    SetMenuItemInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_NULL,
+    AppendMenuW, CheckMenuRadioItem, CreatePopupMenu, DestroyMenu, HMENU, MENUITEMINFOW, MF_BYCOMMAND,
+    MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MIIM_BITMAP, PostMessageW, SetForegroundWindow,
+    SetMenuDefaultItem, SetMenuItemInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_NULL,
 };
 
 use crate::badge;
@@ -71,7 +71,8 @@ pub fn show(window: HWND, model: &Model, at: POINT) -> Option<Choice> {
     let chosen = unsafe {
         // Without this, the menu does not close when clicking outside it.
         SetForegroundWindow(window);
-        let chosen = TrackPopupMenu(menu.handle, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, 0, window, null());
+        let chosen =
+            TrackPopupMenu(menu.handle, TPM_RETURNCMD | TPM_RIGHTBUTTON, at.x, at.y, 0, window, null());
         PostMessageW(window, WM_NULL, 0, 0);
         chosen as u32
     };
@@ -138,7 +139,11 @@ impl Menu {
         }
         menu.item(lang.open_hub(), OPEN_HUB, 0);
         menu.item(lang.show_overlay(), TOGGLE_OVERLAY, if model.shows_overlay { MF_CHECKED } else { 0 });
-        menu.item(lang.start_with_windows(), TOGGLE_STARTUP, if model.starts_with_windows { MF_CHECKED } else { 0 });
+        menu.item(
+            lang.start_with_windows(),
+            TOGGLE_STARTUP,
+            if model.starts_with_windows { MF_CHECKED } else { 0 },
+        );
         menu.item(lang.exit(), EXIT, 0);
         Some(menu)
     }

@@ -72,7 +72,8 @@ impl Phantom {
             .find_map(|interface| {
                 let connection =
                     if WIRED.contains(&interface.product) { Connection::Wired } else { Connection::Wireless };
-                let mut phantom = Phantom { link: hid::Link::open(&interface)?, connection, sensor_in_memory: None };
+                let mut phantom =
+                    Phantom { link: hid::Link::open(&interface)?, connection, sensor_in_memory: None };
                 matches!(phantom.active_slot(), Ok(Some(_))).then_some(phantom)
             })
     }
@@ -93,7 +94,8 @@ impl Phantom {
 
     /// The active profile with what it has, and the battery; `None` if the mouse did not answer.
     pub fn snapshot(&mut self) -> Result<Option<Snapshot>> {
-        let Some((slot, polling_hz)) = self.ask(Request::Active)?.and_then(|data| protocol::active(&data)) else {
+        let Some((slot, polling_hz)) = self.ask(Request::Active)?.and_then(|data| protocol::active(&data))
+        else {
             return Ok(None);
         };
         let profile = Profile { polling_hz, dpi: self.dpi()?, sensor: self.sensor()? };
@@ -135,6 +137,7 @@ impl Phantom {
     /// Makes a request and returns its answer's data.
     fn ask(&mut self, request: Request) -> Result<Option<Vec<u8>>> {
         let packet = request.packet(self.connection);
-        self.link.exchange(REPORT_ID, &packet, ANSWER_WAIT, |report| request.answer(report).map(<[u8]>::to_vec))
+        self.link
+            .exchange(REPORT_ID, &packet, ANSWER_WAIT, |report| request.answer(report).map(<[u8]>::to_vec))
     }
 }

@@ -49,8 +49,15 @@ fn verify(key: &[u8; KEY_LENGTH], data: &[u8], signature: &[u8]) -> bool {
     // SAFETY: buffers of the lengths given, which live through each call; the key handle is
     // destroyed once checked. The algorithm handles are Windows' own, never closed.
     unsafe {
-        let hashed =
-            BCryptHash(BCRYPT_SHA256_ALG_HANDLE, null(), 0, data.as_ptr(), length, hash.as_mut_ptr(), SIDE as u32);
+        let hashed = BCryptHash(
+            BCRYPT_SHA256_ALG_HANDLE,
+            null(),
+            0,
+            data.as_ptr(),
+            length,
+            hash.as_mut_ptr(),
+            SIDE as u32,
+        );
         let mut handle = null_mut();
         let imported = BCryptImportKeyPair(
             BCRYPT_ECDSA_P256_ALG_HANDLE,
@@ -108,7 +115,8 @@ mod tests {
 
     /// A key and a signature of `MESSAGE` made by `tools/sign` (RustCrypto's p256), so CNG is
     /// checked against what releases are signed with.
-    const TEST_KEY: &str = "Ilm6EvxQ2gANWmlb23p1mawxvwwxftwNf3hOSsgX3TbBiWlDwMTOM80WdbT208AyL2O5txmiGBZHkRmm8HDgzQ==";
+    const TEST_KEY: &str =
+        "Ilm6EvxQ2gANWmlb23p1mawxvwwxftwNf3hOSsgX3TbBiWlDwMTOM80WdbT208AyL2O5txmiGBZHkRmm8HDgzQ==";
     const TEST_SIGNATURE: &[u8] =
         b"TZSWH6Q4iil8ZnoQc64dHfKMO8l03pzvJK5e8lG1Aq/GCbX1FbxLxbFGYbxUEOqbj/BvDKdO5Un2X2qmrq9XJA==\n";
     const MESSAGE: &[u8] = b"MZ pretend this is PhantomSwitch.exe";

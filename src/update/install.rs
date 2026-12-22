@@ -13,7 +13,9 @@ use std::ptr::null;
 use std::{env, fs};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND};
-use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW};
+use windows_sys::Win32::Storage::FileSystem::{
+    MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+};
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, OpenProcess, PROCESS_INFORMATION, PROCESS_SYNCHRONIZE, STARTUPINFOW, WaitForSingleObject,
 };
@@ -49,8 +51,13 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    const ALL: [Outcome; 5] =
-        [Outcome::Restarting, Outcome::Installed, Outcome::Unreachable, Outcome::NotAuthentic, Outcome::ByHand];
+    const ALL: [Outcome; 5] = [
+        Outcome::Restarting,
+        Outcome::Installed,
+        Outcome::Unreachable,
+        Outcome::NotAuthentic,
+        Outcome::ByHand,
+    ];
 }
 
 /// Whether this build can install an update itself; otherwise the menu leads to its page.
@@ -179,7 +186,9 @@ fn replace(exe: &Path, data: &[u8]) -> io::Result<()> {
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let (from, to) = (wide(&from.to_string_lossy()), wide(&to.to_string_lossy()));
     // SAFETY: NUL-terminated paths that live through the call.
-    let moved = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) };
+    let moved = unsafe {
+        MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)
+    };
     if moved == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
 }
 

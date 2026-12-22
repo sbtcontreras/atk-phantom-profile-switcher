@@ -1,0 +1,13 @@
+#!/bin/sh
+# Formats the Rust being committed, so a commit never fails `cargo fmt --check` on style. Whole files
+# are re-staged (a partly staged file gets its unstaged hunks staged too). Enabled once per clone,
+# worktrees included: `git config core.hooksPath .githooks`.
+set -e
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+rust=$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs')
+[ -z "$rust" ] && exit 0
+
+echo "$rust" | xargs rustfmt --edition 2024
+echo "$rust" | xargs git add --

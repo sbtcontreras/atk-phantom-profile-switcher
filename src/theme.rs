@@ -23,7 +23,8 @@ const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Per
 /// Menus follow Windows' theme from now on.
 pub fn follow_system() {
     // SAFETY: the signature is `SetPreferredAppMode(PreferredAppMode) -> PreferredAppMode`.
-    if let Some(set_mode) = unsafe { export::<unsafe extern "system" fn(i32) -> i32>(SET_PREFERRED_APP_MODE) } {
+    if let Some(set_mode) = unsafe { export::<unsafe extern "system" fn(i32) -> i32>(SET_PREFERRED_APP_MODE) }
+    {
         // SAFETY: the uxtheme function with its signature.
         unsafe { set_mode(ALLOW_DARK) };
     }

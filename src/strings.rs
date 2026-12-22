@@ -48,7 +48,10 @@ impl Lang {
     }
 
     pub fn not_found(self) -> &'static str {
-        self.pick("No encuentro el ATK Phantom. ¿Está conectado?", "Can't find the ATK Phantom. Is it connected?")
+        self.pick(
+            "No encuentro el ATK Phantom. ¿Está conectado?",
+            "Can't find the ATK Phantom. Is it connected?",
+        )
     }
 
     pub fn no_answer(self) -> &'static str {
@@ -184,7 +187,9 @@ impl Lang {
     /// "4000 Hz · 1600 DPI · competitive sensor", or as much of it as is known.
     pub fn profile_details(self, profile: &Profile) -> String {
         let polling = profile.polling_hz.map(|hz| format!("{hz}{NBSP}Hz"));
-        let dpi = profile.dpi.map(|(x, y)| if x == y { format!("{x}{NBSP}DPI") } else { format!("{x}×{y}{NBSP}DPI") });
+        let dpi = profile
+            .dpi
+            .map(|(x, y)| if x == y { format!("{x}{NBSP}DPI") } else { format!("{x}×{y}{NBSP}DPI") });
         let sensor = profile.sensor.map(|sensor| {
             match sensor {
                 Sensor::Basic => self.pick("sensor básico", "basic sensor"),
@@ -237,7 +242,8 @@ mod tests {
 
     #[test]
     fn says_what_it_knows_of_a_profile() {
-        let full = Profile { polling_hz: Some(4000), dpi: Some((1600, 1600)), sensor: Some(Sensor::Competitive) };
+        let full =
+            Profile { polling_hz: Some(4000), dpi: Some((1600, 1600)), sensor: Some(Sensor::Competitive) };
         assert_eq!(Lang::Spanish.profile_details(&full), "4000\u{a0}Hz · 1600\u{a0}DPI · sensor competitivo");
         assert_eq!(Lang::English.profile_details(&full), "4000\u{a0}Hz · 1600\u{a0}DPI · competitive sensor");
         let split = Profile { polling_hz: None, dpi: Some((800, 1600)), sensor: None };
