@@ -11,10 +11,10 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Shell::{NIN_SELECT, NINF_KEY};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DBT_DEVNODES_CHANGED, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG, PostMessageW,
-    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetTimer, TranslateMessage, WM_APP, WM_CLOSE,
-    WM_CONTEXTMENU, WM_DESTROY, WM_DEVICECHANGE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WM_TIMER,
-    WNDCLASSW,
+    CreateWindowExW, DBT_DEVNODES_CHANGED, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG,
+    PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetTimer, TranslateMessage,
+    WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DEVICECHANGE, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW,
 };
 
 use crate::device::{Battery, Connection, Profile, Slot};
@@ -67,7 +67,20 @@ pub fn run(updated: bool) {
         RegisterClassW(&window_class);
         TASKBAR_CREATED.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
         let title = wide(APP_NAME);
-        CreateWindowExW(0, class.as_ptr(), title.as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), instance, null())
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            null_mut(),
+            null_mut(),
+            instance,
+            null(),
+        )
     };
     if window.is_null() {
         return;
@@ -94,7 +107,8 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
     match message {
         WM_TRAY => {
             // Version 4: the event in lParam's low word, the icon's position in wParam.
-            let anchor = POINT { x: i32::from(wparam as u16 as i16), y: i32::from((wparam >> 16) as u16 as i16) };
+            let anchor =
+                POINT { x: i32::from(wparam as u16 as i16), y: i32::from((wparam >> 16) as u16 as i16) };
             with_app(|app| app.on_tray(lparam as u32 & 0xFFFF, anchor));
         }
         WM_REPLY => {
@@ -288,7 +302,9 @@ impl App {
                 self.check_for_update();
             }
             // The notice is over: no more frames.
-            TIMER_OVERLAY if !self.overlay.as_mut().is_some_and(Overlay::tick) => self.kill_timer(TIMER_OVERLAY),
+            TIMER_OVERLAY if !self.overlay.as_mut().is_some_and(Overlay::tick) => {
+                self.kill_timer(TIMER_OVERLAY)
+            }
             _ => {}
         }
     }
@@ -336,7 +352,9 @@ impl App {
                 self.tray.tell(lang.updated(), lang.next_time());
             }
             install::Outcome::Unreachable => self.tray.warn(lang.update_failed(), lang.update_unreachable()),
-            install::Outcome::NotAuthentic => self.tray.warn(lang.update_failed(), lang.update_not_authentic()),
+            install::Outcome::NotAuthentic => {
+                self.tray.warn(lang.update_failed(), lang.update_not_authentic())
+            }
             install::Outcome::ByHand => {
                 open_url(update::RELEASE_PAGE);
                 self.tray.warn(lang.update_failed(), lang.update_by_hand());
@@ -370,7 +388,8 @@ impl App {
         }
         match reply.outcome {
             Outcome::NotFound => {
-                self.mouse = Mouse { seen: Seen::NotFound, profiles: self.mouse.profiles, ..Mouse::default() };
+                self.mouse =
+                    Mouse { seen: Seen::NotFound, profiles: self.mouse.profiles, ..Mouse::default() };
                 if switch {
                     self.tray.warn(lang.switch_failed(), lang.not_found());
                 }
@@ -441,8 +460,9 @@ impl App {
         Model {
             lang,
             status: lang.status(mouse.connection, mouse.battery),
-            slots: Slot::ALL
-                .map(|slot| (slot, mouse.profiles[slot.index()].map(|p| lang.profile_details(&p)).unwrap_or_default())),
+            slots: Slot::ALL.map(|slot| {
+                (slot, mouse.profiles[slot.index()].map(|p| lang.profile_details(&p)).unwrap_or_default())
+            }),
             active: mouse.slot(),
             shows_overlay: settings::shows_overlay(),
             starts_with_windows: settings::starts_with_windows(),

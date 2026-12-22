@@ -82,7 +82,9 @@ fn sign(file: &Path) -> Result<()> {
         .ok_or(format!("{SECRET} is not a base64 P-256 private key"))?;
     let embedded = embedded_key()?.ok_or(format!("{PUBLIC_KEY} has no key yet: run `sign keygen` first"))?;
     if key.verifying_key() != &embedded {
-        return Err(format!("{SECRET} is not the key of {PUBLIC_KEY}: the app would refuse this release").into());
+        return Err(
+            format!("{SECRET} is not the key of {PUBLIC_KEY}: the app would refuse this release").into()
+        );
     }
     let data = fs::read(file).map_err(|err| format!("{}: {err}", file.display()))?;
     let signature: Signature = key.sign(&data);

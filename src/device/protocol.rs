@@ -182,7 +182,8 @@ mod tests {
 
     /// Bytes captured with hub.atk.pro, as hexadecimal text, filled with zeros to a report's length.
     fn captured(hex: &str) -> Vec<u8> {
-        let mut bytes: Vec<u8> = hex.split_whitespace().filter_map(|b| u8::from_str_radix(b, 16).ok()).collect();
+        let mut bytes: Vec<u8> =
+            hex.split_whitespace().filter_map(|b| u8::from_str_radix(b, 16).ok()).collect();
         bytes.resize(PACKET_LEN, 0);
         bytes
     }

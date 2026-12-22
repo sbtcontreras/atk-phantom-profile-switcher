@@ -177,7 +177,8 @@ fn pixels(size: usize) -> Vec<[f32; 4]> {
             }
             let covered = sum[3];
             if covered > 0.0 {
-                pixels[y * size + x] = [sum[0] / covered, sum[1] / covered, sum[2] / covered, covered / samples];
+                pixels[y * size + x] =
+                    [sum[0] / covered, sum[1] / covered, sum[2] / covered, covered / samples];
             }
         }
     }
@@ -299,7 +300,11 @@ fn drawing(id_prefix: &str, indent: &str) -> String {
         .iter()
         .map(|t| {
             let opacity = LIGHT_STRENGTH * (1.0 - t) * (1.0 - t);
-            format!("\n    <stop offset=\"{t}\" stop-color=\"{}\" stop-opacity=\"{}\"/>", hex(LIGHT), number(opacity))
+            format!(
+                "\n    <stop offset=\"{t}\" stop-color=\"{}\" stop-opacity=\"{}\"/>",
+                hex(LIGHT),
+                number(opacity)
+            )
         })
         .collect();
     let square = (0.5 - SQUARE_HALF, 2.0 * SQUARE_HALF);
@@ -316,8 +321,10 @@ fn drawing(id_prefix: &str, indent: &str) -> String {
         .map(|(x, y)| format!(" L {} {}", at(x), at(y)))
         .collect();
     let eye_path = |mirror: bool| {
-        let points: Vec<String> =
-            EYE.iter().map(|(x, y)| format!("{} {}", at(if mirror { 1.0 - x } else { *x }), at(*y))).collect();
+        let points: Vec<String> = EYE
+            .iter()
+            .map(|(x, y)| format!("{} {}", at(if mirror { 1.0 - x } else { *x }), at(*y)))
+            .collect();
         format!("M {} Z", points.join(" L "))
     };
     let wheel = (WHEEL_CENTER.0 - WHEEL_HALF.0, wheel_top(), 2.0 * WHEEL_HALF.0, 2.0 * WHEEL_HALF.1);

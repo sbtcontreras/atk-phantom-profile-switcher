@@ -8,9 +8,9 @@ use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLEARTYPE_NATURAL_QUALITY, CLIP_DEFAULT_PRECIS, CreateBitmap,
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DT_CALCRECT,
-    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_TOP, DeleteDC, DeleteObject, DrawTextW, GdiFlush, HBITMAP, HDC, HGDIOBJ,
-    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS,
+    DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_TOP, DeleteDC, DeleteObject, DrawTextW, GdiFlush,
+    HBITMAP, HDC, HGDIOBJ, OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, DestroyIcon, HICON, ICONINFO};
 
@@ -92,7 +92,13 @@ impl Text {
             let _font = Selected::new(&dc, font.0)?;
             // Measured as it is drawn: natural widths run wider than GDI's own measure says.
             let mut measured = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-            DrawTextW(dc.handle(), text.as_ptr(), units, &mut measured, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            DrawTextW(
+                dc.handle(),
+                text.as_ptr(),
+                units,
+                &mut measured,
+                DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+            );
             // A little room on the right: antialiasing reaches past the last advance.
             let (width, height) = (measured.right.max(1) as usize + 2, measured.bottom.max(1) as usize);
             let (bitmap, bits) = dib(width, height)?;
@@ -101,7 +107,13 @@ impl Text {
             SetBkMode(dc.handle(), TRANSPARENT as i32);
             SetTextColor(dc.handle(), 0x00FF_FFFF);
             let mut rect = RECT { left: 0, top: 0, right: width as i32, bottom: height as i32 };
-            DrawTextW(dc.handle(), text.as_ptr(), units, &mut rect, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+            DrawTextW(
+                dc.handle(),
+                text.as_ptr(),
+                units,
+                &mut rect,
+                DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX,
+            );
             GdiFlush();
             let pixels = std::slice::from_raw_parts(bits, width * height * 4);
             // ClearType's natural widths space letters well; its three subpixel coverages,
@@ -141,15 +153,22 @@ impl Canvas {
 
     /// A rounded rectangle filled with a vertical gradient from `top` to `bottom`, at `opacity`.
     pub fn rounded_rect(&mut self, rect: Rect, radius: f32, top: Rgb, bottom: Rgb, opacity: f32) {
-        let (x0, x1) = (rect.x.floor().max(0.0) as usize, ((rect.x + rect.width).ceil() as usize).min(self.width));
-        let (y0, y1) = (rect.y.floor().max(0.0) as usize, ((rect.y + rect.height).ceil() as usize).min(self.height));
+        let (x0, x1) =
+            (rect.x.floor().max(0.0) as usize, ((rect.x + rect.width).ceil() as usize).min(self.width));
+        let (y0, y1) =
+            (rect.y.floor().max(0.0) as usize, ((rect.y + rect.height).ceil() as usize).min(self.height));
         let (cx, cy) = (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
         for y in y0..y1 {
             let along = ((y as f32 + 0.5 - rect.y) / rect.height).clamp(0.0, 1.0);
             let color = top.mix(bottom, along);
             for x in x0..x1 {
-                let coverage =
-                    rounded_rect_coverage(x as f32 - cx, y as f32 - cy, rect.width / 2.0, rect.height / 2.0, radius);
+                let coverage = rounded_rect_coverage(
+                    x as f32 - cx,
+                    y as f32 - cy,
+                    rect.width / 2.0,
+                    rect.height / 2.0,
+                    radius,
+                );
                 if coverage > 0.0 {
                     self.blend(x, y, color.unit(), coverage * opacity);
                 }
@@ -163,7 +182,10 @@ impl Canvas {
             for tx in 0..text.width {
                 let ink = text.ink[ty * text.width + tx];
                 let (px, py) = (x + tx as isize, y + ty as isize);
-                if ink > 0 && (0..self.width as isize).contains(&px) && (0..self.height as isize).contains(&py) {
+                if ink > 0
+                    && (0..self.width as isize).contains(&px)
+                    && (0..self.height as isize).contains(&py)
+                {
                     self.blend(px as usize, py as usize, color.unit(), f32::from(ink) / 255.0);
                 }
             }
@@ -216,7 +238,13 @@ impl Canvas {
             std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits, pixels.len());
             // With alpha, Windows ignores the mask but still wants one: rows aligned to 16 bits.
             let mask_bits = vec![0u8; self.width.div_ceil(16) * 2 * self.height];
-            let mask = GdiObject(CreateBitmap(self.width as i32, self.height as i32, 1, 1, mask_bits.as_ptr().cast()));
+            let mask = GdiObject(CreateBitmap(
+                self.width as i32,
+                self.height as i32,
+                1,
+                1,
+                mask_bits.as_ptr().cast(),
+            ));
             let info = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask.0, hbmColor: color.0 };
             let icon = CreateIconIndirect(&info);
             (!icon.is_null()).then_some(Icon(icon))

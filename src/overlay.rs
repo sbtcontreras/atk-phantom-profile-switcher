@@ -9,16 +9,16 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, POINT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, FW_NORMAL, FW_SEMIBOLD, GetDC, GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY,
-    MONITORINFO, MonitorFromWindow, ReleaseDC,
+    AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, FW_NORMAL, FW_SEMIBOLD, GetDC, GetMonitorInfoW,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow, ReleaseDC,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetForegroundWindow, HWND_TOPMOST, RegisterClassW, SPI_GETCLIENTAREAANIMATION,
-    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, ULW_ALPHA, UpdateLayeredWindow, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, GetForegroundWindow, HWND_TOPMOST, RegisterClassW,
+    SPI_GETCLIENTAREAANIMATION, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, ULW_ALPHA, UpdateLayeredWindow, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use crate::APP_ID;
@@ -66,8 +66,12 @@ struct Palette {
 
 const DARK: Palette =
     Palette { panel: Rgb(32, 32, 32), border: Rgb::WHITE, title: Rgb::WHITE, details: Rgb(200, 200, 200) };
-const LIGHT: Palette =
-    Palette { panel: Rgb(249, 249, 249), border: Rgb::BLACK, title: Rgb(26, 26, 26), details: Rgb(96, 96, 96) };
+const LIGHT: Palette = Palette {
+    panel: Rgb(249, 249, 249),
+    border: Rgb::BLACK,
+    title: Rgb(26, 26, 26),
+    details: Rgb(96, 96, 96),
+};
 
 pub struct Overlay {
     window: HWND,
@@ -246,12 +250,14 @@ fn panel(slot: Slot, title: &str, details: &str, scale: f32, palette: &Palette) 
     let width_of = |text: &Option<Text>| text.as_ref().map_or(0.0, |t| t.width as f32);
     let height_of = |text: &Option<Text>| text.as_ref().map_or(0.0, |t| t.height as f32);
     let text_width = width_of(&title).max(width_of(&details));
-    let text_height = height_of(&title) + if details.is_some() { px(LINE_GAP) + height_of(&details) } else { 0.0 };
+    let text_height =
+        height_of(&title) + if details.is_some() { px(LINE_GAP) + height_of(&details) } else { 0.0 };
     let (padding, badge_side, shadow) = (px(PADDING), px(BADGE), px(SHADOW));
     let content_height = badge_side.max(text_height);
     let panel_width = padding + badge_side + px(GAP) + text_width + padding;
     let panel_height = padding + content_height + padding;
-    let mut canvas = Canvas::new((panel_width + 2.0 * shadow) as usize, (panel_height + 2.0 * shadow) as usize);
+    let mut canvas =
+        Canvas::new((panel_width + 2.0 * shadow) as usize, (panel_height + 2.0 * shadow) as usize);
     let rect = Rect { x: shadow, y: shadow, width: panel_width, height: panel_height };
 
     // A soft shadow: the panel's shape, larger and fainter, a little below it.
@@ -271,7 +277,11 @@ fn panel(slot: Slot, title: &str, details: &str, scale: f32, palette: &Palette) 
 
     let content_top = rect.y + padding;
     let badge = badge::draw(Some(slot), badge_side as usize);
-    canvas.draw(&badge, (rect.x + padding) as usize, (content_top + (content_height - badge_side) / 2.0) as usize);
+    canvas.draw(
+        &badge,
+        (rect.x + padding) as usize,
+        (content_top + (content_height - badge_side) / 2.0) as usize,
+    );
     let text_x = (rect.x + padding + badge_side + px(GAP)) as isize;
     let mut text_y = (content_top + (content_height - text_height) / 2.0) as isize;
     if let Some(title) = &title {

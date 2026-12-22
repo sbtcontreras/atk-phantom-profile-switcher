@@ -7,7 +7,8 @@ use crate::device::Slot;
 use crate::paint::{Canvas, Font, Rect, Rgb, Text};
 
 /// Each profile's color: blue, red, green and amber.
-const COLORS: [Rgb; Slot::ALL.len()] = [Rgb(37, 99, 235), Rgb(220, 38, 38), Rgb(22, 163, 74), Rgb(217, 119, 6)];
+const COLORS: [Rgb; Slot::ALL.len()] =
+    [Rgb(37, 99, 235), Rgb(220, 38, 38), Rgb(22, 163, 74), Rgb(217, 119, 6)];
 /// The color of not knowing which profile is active.
 const UNKNOWN: Rgb = Rgb(107, 114, 128);
 
@@ -56,8 +57,12 @@ mod tests {
     #[test]
     fn the_number_is_drawn_in_white() {
         let pixels = draw(Slot::new(1), 32).bgra(false);
-        let whitest =
-            pixels.as_chunks::<4>().0.iter().map(|[b, g, r, _]| u16::from(*b) + u16::from(*g) + u16::from(*r)).max();
+        let whitest = pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|[b, g, r, _]| u16::from(*b) + u16::from(*g) + u16::from(*r))
+            .max();
         assert_eq!(whitest, Some(765));
     }
 }
