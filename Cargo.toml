@@ -49,9 +49,16 @@ license = "MIT"
 unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
-undocumented_unsafe_blocks = "warn"
-unwrap_used = "warn"
-expect_used = "warn"
+# Panics and debugging leftovers stay out of the code (tests may use them: `clippy.toml`).
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+# Every `unsafe` says why it holds; a lint is silenced only with `#[expect(…, reason = "…")]`.
+undocumented_unsafe_blocks = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
 
 [profile.release]
 opt-level = "s"

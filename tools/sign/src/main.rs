@@ -13,6 +13,8 @@
 //!
 //! From Linux, add `--target x86_64-unknown-linux-gnu`.
 
+#![expect(clippy::print_stderr, reason = "a command-line tool: it tells whoever runs it what it did")]
+
 use std::error::Error;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
