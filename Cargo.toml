@@ -42,7 +42,7 @@ members = ["tools/icon", "tools/sign"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 license = "MIT"
 
 [workspace.lints.rust]

@@ -37,8 +37,8 @@ jobs:
           fi
           cat "$RUNNER_TEMP/notes.md"
 
-      - name: Stable Rust
-        run: rustup update stable && rustup default stable
+      - name: The Rust of rust-toolchain.toml
+        run: rustup toolchain install
 
       - name: Tests
         run: cargo test --locked

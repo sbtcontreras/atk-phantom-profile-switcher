@@ -16,8 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Stable Rust
-        run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - name: The Rust of rust-toolchain.toml
+        run: rustup toolchain install
 
       - name: Formatting
         run: cargo fmt --all --check
