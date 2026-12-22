@@ -149,7 +149,8 @@ tools/sign/      signs releases
 
 ## Building
 
-With [Rust](https://rustup.rs) on Windows:
+With [Rust](https://rustup.rs) on Windows (rustup installs the version
+[`rust-toolchain.toml`](rust-toolchain.toml) pins):
 
 ```bash
 cargo build --release
