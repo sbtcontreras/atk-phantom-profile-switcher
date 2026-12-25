@@ -6,8 +6,8 @@ mod protocol;
 
 use std::time::Duration;
 
+pub use protocol::{Active, Sensor, Slot};
 use protocol::{FEATURE_FPS_13K, FEATURE_SYNC, REPORT_ID, Request};
-pub use protocol::{Sensor, Slot};
 
 /// Vendors of ATK's interfaces.
 const VENDORS: [u16; 2] = [0x373B, 0x3554];
@@ -61,24 +61,50 @@ pub struct Snapshot {
 }
 
 pub struct Phantom {
+    /// The interface it is reached through.
+    path: Vec<u16>,
     link: hid::Link,
     connection: Connection,
     /// The mouse's features, asked once per connection.
     features: Option<u8>,
 }
 
+/// What looking for the mouse found.
+pub enum Search {
+    Found(Phantom, Active),
+    /// The mouse or its receiver is connected, but the mouse does not answer.
+    Silent,
+    /// Neither is connected.
+    Absent,
+}
+
 impl Phantom {
-    /// The first ATK interface that answers which profile is active.
-    pub fn find() -> Option<Phantom> {
-        hid::interfaces()
-            .into_iter()
-            .filter(|i| VENDORS.contains(&i.vendor) && (i.usage_page, i.usage) == INTERFACE)
-            .filter(|i| i.output_len > protocol::PACKET_LEN)
-            .find_map(|interface| {
-                let connection = Connection::of(interface.product);
-                let mut phantom = Phantom { link: hid::Link::open(&interface)?, connection, features: None };
-                matches!(phantom.active_slot(), Ok(Some(_))).then_some(phantom)
-            })
+    /// The first ATK interface that answers which profile is active, the cable's before a
+    /// receiver's. `silent` just did not answer: it is not waited for again.
+    pub fn find(silent: Option<&Phantom>) -> Search {
+        let mut interfaces = hid::interfaces();
+        interfaces.retain(|i| {
+            VENDORS.contains(&i.vendor)
+                && (i.usage_page, i.usage) == INTERFACE
+                && i.output_len > protocol::PACKET_LEN
+        });
+        interfaces.sort_by_key(|i| Connection::of(i.product) == Connection::Wireless);
+        let mut search = Search::Absent;
+        for interface in interfaces {
+            if silent.is_some_and(|phantom| phantom.path == interface.path) {
+                search = Search::Silent;
+                continue;
+            }
+            let Some(link) = hid::Link::open(&interface) else { continue };
+            let connection = Connection::of(interface.product);
+            let mut phantom = Phantom { path: interface.path, link, connection, features: None };
+            match phantom.active() {
+                Ok(Some(active)) => return Search::Found(phantom, active),
+                Ok(None) => search = Search::Silent,
+                Err(Disconnected) => {}
+            }
+        }
+        search
     }
 
     pub fn connection(&self) -> Connection {
@@ -86,23 +112,21 @@ impl Phantom {
     }
 
     /// The active profile, or `None` if the mouse did not answer.
-    pub fn active_slot(&mut self) -> Result<Option<Slot>> {
-        Ok(self.ask(Request::Active)?.and_then(|data| protocol::active(&data)).map(|(slot, _)| slot))
+    pub fn active(&mut self) -> Result<Option<Active>> {
+        Ok(self.ask(Request::Active)?.and_then(|data| protocol::active(&data)))
     }
 
-    /// Activates `slot`; `false` if the mouse did not confirm it.
-    pub fn activate(&mut self, slot: Slot) -> Result<bool> {
-        Ok(self.ask(Request::Activate(slot))?.is_some())
+    /// Activates `slot`. Whether it did is known by reading the active profile again: the answer
+    /// may be lost.
+    pub fn activate(&mut self, slot: Slot) -> Result<()> {
+        self.ask(Request::Activate(slot))?;
+        Ok(())
     }
 
-    /// The active profile with what it has, and the battery; `None` if the mouse did not answer.
-    pub fn snapshot(&mut self) -> Result<Option<Snapshot>> {
-        let Some((slot, polling_hz)) = self.ask(Request::Active)?.and_then(|data| protocol::active(&data))
-        else {
-            return Ok(None);
-        };
-        let profile = Profile { polling_hz, dpi: self.dpi()?, sensor: self.sensor()? };
-        Ok(Some(Snapshot { slot, profile, battery: self.battery()? }))
+    /// What the active profile, just read, has, and the battery.
+    pub fn snapshot(&mut self, active: Active) -> Result<Snapshot> {
+        let profile = Profile { polling_hz: active.polling_hz, dpi: self.dpi()?, sensor: self.sensor()? };
+        Ok(Snapshot { slot: active.slot, profile, battery: self.battery()? })
     }
 
     /// The battery, or `None` if the mouse did not answer.

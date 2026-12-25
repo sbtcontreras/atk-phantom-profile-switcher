@@ -31,7 +31,7 @@ pub enum Offer {
 /// What the menu shows.
 pub struct Model {
     pub lang: Lang,
-    /// "Wireless · battery 90%", if known.
+    /// "Wireless · battery 90%", or why it is not known.
     pub status: Option<String>,
     /// Each profile with what is known of it.
     pub slots: [(Slot, String); Slot::ALL.len()],

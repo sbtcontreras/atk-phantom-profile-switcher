@@ -156,14 +156,11 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
 /// Opens the menu and acts on the choice. The menu handles messages while it is open, so it is
 /// shown without the interface's state borrowed.
 fn show_menu(window: HWND) {
-    let Some((model, at)) = with_app(|app| {
-        app.menu_open = true;
-        (app.menu_model(), app.menu_at)
-    }) else {
+    let Some((model, at)) = with_app(|app| (app.menu_model(), app.menu_at)) else {
         return;
     };
     let choice = menu::show(window, &model, at);
-    with_app(|app| app.menu_open = false);
+    with_app(|app| app.menu = false);
     match choice {
         Some(Choice::Activate(slot)) => {
             with_app(|app| app.switch(Job::Activate(slot)));
@@ -203,6 +200,25 @@ impl Mouse {
     }
 }
 
+/// The profiles used, for the click to go back to the one before.
+#[derive(Default)]
+struct History {
+    /// The last one known to be active; it stays while the mouse does not answer.
+    last: Option<Slot>,
+    /// The one used before it.
+    previous: Option<Slot>,
+}
+
+impl History {
+    /// `slot` is active now, whoever switched to it: this app, ATK HUB or the mouse itself.
+    fn saw(&mut self, slot: Slot) {
+        if self.last != Some(slot) {
+            self.previous = self.last;
+            self.last = Some(slot);
+        }
+    }
+}
+
 /// Where installing a new version stands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Install {
@@ -229,15 +245,15 @@ struct App {
     overlay: Option<Overlay>,
     worker: Worker,
     mouse: Mouse,
-    /// The profile used before the active one: where the click goes back to.
-    previous: Option<Slot>,
+    history: History,
     /// A switch asked for and not answered yet: meanwhile, clicks ask for no other.
     switching: bool,
     /// The lowest low-battery warning already shown in this discharge.
     warned: Option<u8>,
-    /// Where to open the menu being read.
+    /// Where to open the menu.
     menu_at: POINT,
-    menu_open: bool,
+    /// The menu is open, or waits for the mouse to answer to open: no other is asked for.
+    menu: bool,
     /// The latest release known, from the last check that got an answer.
     latest: Option<Version>,
     /// A check for a new version asked for and not answered yet.
@@ -256,11 +272,11 @@ impl App {
             overlay: Overlay::new(),
             worker: Worker::spawn(window, WM_REPLY),
             mouse: Mouse::default(),
-            previous: None,
+            history: History::default(),
             switching: false,
             warned: None,
             menu_at: POINT { x: 0, y: 0 },
-            menu_open: false,
+            menu: false,
             latest: settings::latest_version(),
             checking: false,
             check_failed: None,
@@ -281,10 +297,13 @@ impl App {
 
     fn on_tray(&mut self, event: u32, anchor: POINT) {
         match event {
-            NIN_SELECT | NIN_KEYSELECT => self.switch(Job::Back { previous: self.previous }),
-            WM_CONTEXTMENU if !self.menu_open => {
+            NIN_SELECT | NIN_KEYSELECT => self.switch(Job::Back { previous: self.history.previous }),
+            WM_CONTEXTMENU => {
                 self.menu_at = anchor;
-                self.worker.send(Job::Menu);
+                if !self.menu {
+                    self.menu = true;
+                    self.worker.send(Job::Menu);
+                }
             }
             _ => {}
         }
@@ -297,7 +316,10 @@ impl App {
                 self.worker.send(Job::Refresh);
             }
             TIMER_BATTERY => {
-                self.worker.send(Job::Battery);
+                // A mouse that was asleep is looked for again: until it answers, there is no
+                // battery to watch.
+                let silent = matches!(self.mouse.seen, Seen::NoAnswer);
+                self.worker.send(if silent { Job::Refresh } else { Job::Battery });
                 // No timer of its own: it rides on the battery's, and asks only when a day has passed.
                 self.check_for_update();
             }
@@ -400,16 +422,16 @@ impl App {
                     self.tray.warn(lang.switch_failed(), lang.no_answer());
                 }
             }
-            Outcome::Read { connection, snapshot, switched } => {
-                // Also when it was switched from ATK HUB: the one that was active becomes the previous.
-                if let Some(before) = self.mouse.slot().filter(|before| *before != snapshot.slot) {
-                    self.previous = Some(before);
+            Outcome::Read { connection, snapshot, switch } => {
+                if let Some(switch) = switch {
+                    self.history.saw(switch.from);
                 }
+                self.history.saw(snapshot.slot);
                 self.mouse.seen = Seen::Ready(snapshot.slot);
                 self.mouse.connection = Some(connection);
                 self.mouse.battery = snapshot.battery;
                 self.mouse.profiles[snapshot.slot.index()] = Some(snapshot.profile);
-                match switched {
+                match switch.map(|switch| switch.done) {
                     Some(true) => self.announce(snapshot.slot, &snapshot.profile),
                     Some(false) => self.tray.warn(lang.switch_failed(), lang.switch_unconfirmed()),
                     None => {}
@@ -419,7 +441,7 @@ impl App {
         }
         self.show();
         self.warn_low_battery();
-        matches!(reply.job, Job::Menu) && !self.menu_open
+        matches!(reply.job, Job::Menu)
     }
 
     /// The on-screen notice of a switch, unless the user turned it off.
@@ -442,24 +464,30 @@ impl App {
     fn tooltip(&self) -> String {
         let (lang, mouse) = (self.lang, &self.mouse);
         let mut lines = vec![APP_NAME.to_owned()];
-        match mouse.seen {
-            Seen::Ready(slot) => {
-                lines[0] = format!("{APP_NAME} · {}", lang.profile_name(slot));
-                lines.extend(lang.status(mouse.connection, mouse.battery));
-                lines.push(lang.click_hint(back_from(slot, self.previous)));
-            }
-            Seen::Searching => lines.push(lang.searching().to_owned()),
-            Seen::NotFound => lines.push(lang.not_found().to_owned()),
-            Seen::NoAnswer => lines.push(lang.no_answer().to_owned()),
+        lines.extend(self.status());
+        if let Some(slot) = mouse.slot() {
+            lines[0] = format!("{APP_NAME} · {}", lang.profile_name(slot));
+            lines.push(lang.click_hint(back_from(slot, self.history.previous)));
         }
         lines.join("\n")
+    }
+
+    /// How the mouse is connected and its battery, or why it is not known.
+    fn status(&self) -> Option<String> {
+        let (lang, mouse) = (self.lang, &self.mouse);
+        match mouse.seen {
+            Seen::Ready(_) => lang.status(mouse.connection, mouse.battery),
+            Seen::Searching => Some(lang.searching().to_owned()),
+            Seen::NotFound => Some(lang.not_found().to_owned()),
+            Seen::NoAnswer => Some(lang.no_answer().to_owned()),
+        }
     }
 
     fn menu_model(&self) -> Model {
         let (lang, mouse) = (self.lang, &self.mouse);
         Model {
             lang,
-            status: lang.status(mouse.connection, mouse.battery),
+            status: self.status(),
             slots: Slot::ALL.map(|slot| {
                 (slot, mouse.profiles[slot.index()].map(|p| lang.profile_details(&p)).unwrap_or_default())
             }),
@@ -506,6 +534,25 @@ mod tests {
 
     fn battery(percent: u8, charging: bool) -> Option<Battery> {
         Some(Battery { percent, charging })
+    }
+
+    #[test]
+    fn remembers_the_profile_used_before() {
+        let [first, _, third, fourth] = Slot::ALL;
+        let mut history = History::default();
+        history.saw(third);
+        assert_eq!(history.previous, None);
+        history.saw(fourth);
+        history.saw(fourth);
+        assert_eq!(history.previous, Some(third));
+        // Contact lost, then a click: it was 4 and now it is 3, so the next click goes to 4.
+        history.saw(fourth);
+        history.saw(third);
+        assert_eq!(history.previous, Some(fourth));
+        // ATK HUB had switched to 1 before a click went to 4.
+        history.saw(first);
+        history.saw(fourth);
+        assert_eq!(history.previous, Some(first));
     }
 
     #[test]

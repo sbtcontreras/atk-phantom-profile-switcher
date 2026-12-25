@@ -145,8 +145,15 @@ impl Request {
     }
 }
 
-/// The active profile and its polling rate, from the answer to `Request::Active`.
-pub fn active(data: &[u8]) -> Option<(Slot, Option<u32>)> {
+/// The active profile and its polling rate.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Active {
+    pub slot: Slot,
+    pub polling_hz: Option<u32>,
+}
+
+/// The active profile, from the answer to `Request::Active`.
+pub fn active(data: &[u8]) -> Option<Active> {
     let slot = Slot::from_index(*data.first()?)?;
     let polling_hz = data.get(2).and_then(|code| match code {
         0 => Some(1000),
@@ -158,7 +165,7 @@ pub fn active(data: &[u8]) -> Option<(Slot, Option<u32>)> {
         6 => Some(2000),
         _ => None,
     });
-    Some((slot, polling_hz))
+    Some(Active { slot, polling_hz })
 }
 
 /// The bytes read from memory, from the answer to `Request::Memory`.
@@ -254,8 +261,8 @@ mod tests {
         let first = captured("72 00 14 00 09 12 00 00 00 01 00 05 00 00 00 3c 00 01");
         let second = captured("72 00 14 00 09 12 01 00 05 01 00 05 00 00 00 3c 00 01");
         let data = |r| Request::Active.answer(r).and_then(active);
-        assert_eq!(data(&first), Some((Slot(1), Some(1000))));
-        assert_eq!(data(&second), Some((Slot(2), Some(4000))));
+        assert_eq!(data(&first), Some(Active { slot: Slot(1), polling_hz: Some(1000) }));
+        assert_eq!(data(&second), Some(Active { slot: Slot(2), polling_hz: Some(4000) }));
     }
 
     #[test]

@@ -7,12 +7,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use crate::device::{self, Battery, Connection, Disconnected, Phantom, Slot, Snapshot};
+use crate::device::{self, Active, Battery, Connection, Disconnected, Phantom, Search, Slot, Snapshot};
 
 /// What the interface asks of the mouse.
 #[derive(Clone, Copy, Debug)]
 pub enum Job {
-    /// Read what it has.
+    /// Look for it again, whichever way it is connected now, and read what it has.
     Refresh,
     /// Read what it has, to open the menu.
     Menu,
@@ -44,13 +44,21 @@ pub enum Outcome {
     NotFound,
     /// It is connected, but it did not answer.
     NoAnswer,
-    /// What was read; after a switch, `switched` says whether the mouse confirmed it.
+    /// What was read, and the switch made before reading it, if there was one.
     Read {
         connection: Connection,
         snapshot: Snapshot,
-        switched: Option<bool>,
+        switch: Option<Switch>,
     },
     Battery(Battery),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Switch {
+    /// The profile that was active.
+    pub from: Slot,
+    /// Whether the one asked for is active now.
+    pub done: bool,
 }
 
 /// The interface's end of the thread.
@@ -114,13 +122,17 @@ fn battery(mouse: &mut Option<Phantom>) -> Option<Outcome> {
     }
 }
 
-/// Finds the mouse if needed, switches if `job` asks for it, then reads what the mouse has.
+/// Reaches the mouse, switches if `job` asks for it, then reads what the mouse has.
 fn read(mouse: &mut Option<Phantom>, job: Job) -> Outcome {
-    if mouse.is_none() {
-        *mouse = Phantom::find();
+    if matches!(job, Job::Refresh) {
+        *mouse = None;
     }
-    let Some(phantom) = mouse.as_mut() else { return Outcome::NotFound };
-    match switch_and_read(phantom, job) {
+    let (phantom, active) = match reach(mouse.take()) {
+        Search::Found(phantom, active) => (mouse.insert(phantom), active),
+        Search::Silent => return Outcome::NoAnswer,
+        Search::Absent => return Outcome::NotFound,
+    };
+    match switch_and_read(phantom, active, job) {
         Ok(outcome) => outcome,
         Err(Disconnected) => {
             *mouse = None;
@@ -129,21 +141,39 @@ fn read(mouse: &mut Option<Phantom>, job: Job) -> Outcome {
     }
 }
 
-fn switch_and_read(phantom: &mut Phantom, job: Job) -> device::Result<Outcome> {
-    let target = match job {
-        // Already active: the mouse is not written what it already has.
-        Job::Activate(slot) => (phantom.active_slot()? != Some(slot)).then_some(slot),
-        Job::Back { previous } => phantom.active_slot()?.map(|active| back_from(active, previous)),
+/// The mouse with its active profile, through the connection in use or, when it no longer
+/// answers (the cable was plugged in or out), another. Nothing has been written yet, so trying
+/// again never switches twice.
+fn reach(mouse: Option<Phantom>) -> Search {
+    let Some(mut phantom) = mouse else { return Phantom::find(None) };
+    match phantom.active() {
+        Ok(Some(active)) => Search::Found(phantom, active),
+        Ok(None) => Phantom::find(Some(&phantom)),
+        Err(Disconnected) => Phantom::find(None),
+    }
+}
+
+fn switch_and_read(phantom: &mut Phantom, active: Active, job: Job) -> device::Result<Outcome> {
+    let from = active.slot;
+    let (active, switch) = match target(job, from) {
+        Some(slot) => {
+            phantom.activate(slot)?;
+            let Some(now) = phantom.active()? else { return Ok(Outcome::NoAnswer) };
+            (now, Some(Switch { from, done: now.slot == slot }))
+        }
+        None => (active, None),
+    };
+    Ok(Outcome::Read { connection: phantom.connection(), snapshot: phantom.snapshot(active)?, switch })
+}
+
+/// The profile `job` switches to from `active`; none when it is already active: the mouse is not
+/// written what it already has.
+fn target(job: Job, active: Slot) -> Option<Slot> {
+    match job {
+        Job::Activate(slot) => Some(slot).filter(|slot| *slot != active),
+        Job::Back { previous } => Some(back_from(active, previous)),
         Job::Refresh | Job::Menu | Job::Battery => None,
-    };
-    let switched = match target {
-        Some(slot) => Some(phantom.activate(slot)?),
-        None => None,
-    };
-    Ok(match phantom.snapshot()? {
-        Some(snapshot) => Outcome::Read { connection: phantom.connection(), snapshot, switched },
-        None => Outcome::NoAnswer,
-    })
+    }
 }
 
 /// Where the click goes from `active`: the one used before, or the 1 or the 2 while there is none.
@@ -158,6 +188,15 @@ mod tests {
 
     fn slot(number: u8) -> Slot {
         Slot::ALL[usize::from(number - 1)]
+    }
+
+    #[test]
+    fn only_a_switch_to_another_profile_writes() {
+        assert_eq!(target(Job::Activate(slot(2)), slot(1)), Some(slot(2)));
+        assert_eq!(target(Job::Activate(slot(2)), slot(2)), None);
+        assert_eq!(target(Job::Back { previous: Some(slot(4)) }, slot(3)), Some(slot(4)));
+        assert_eq!(target(Job::Refresh, slot(1)), None);
+        assert_eq!(target(Job::Menu, slot(1)), None);
     }
 
     #[test]

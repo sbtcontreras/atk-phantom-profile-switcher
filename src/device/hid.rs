@@ -32,7 +32,7 @@ const WRITE_WAIT_MS: u32 = 1000;
 /// A present HID interface: its path and what it says about itself.
 pub struct Interface {
     /// NUL-terminated, for `CreateFileW`.
-    path: Vec<u16>,
+    pub path: Vec<u16>,
     pub vendor: u16,
     pub product: u16,
     pub usage_page: u16,
