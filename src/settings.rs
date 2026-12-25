@@ -6,14 +6,23 @@ use crate::update::Version;
 use crate::{APP_ID, registry};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+/// Where Windows keeps what was turned off in Task Manager or Settings › Apps › Startup.
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const SHOW_OVERLAY: &str = "ShowOverlay";
 const UPDATE_CHECKED: &str = "UpdateChecked";
 const LATEST_VERSION: &str = "LatestVersion";
 
 /// Whether Windows starts this very `.exe` at sign-in (an entry left by a copy that was moved
-/// does not count).
+/// does not count, nor one turned off in Task Manager).
 pub fn starts_with_windows() -> bool {
     command().is_some_and(|command| registry::string(RUN_KEY, APP_ID).as_deref() == Some(command.as_str()))
+        && registry::binary(APPROVED_KEY, APP_ID).is_none_or(|state| is_approved(&state))
+}
+
+/// Whether Windows starts an entry with this `state` in `APPROVED_KEY`: an odd first byte means
+/// that it was turned off.
+fn is_approved(state: &[u8]) -> bool {
+    state.first().is_none_or(|flags| flags % 2 == 0)
 }
 
 pub fn set_starts_with_windows(enabled: bool) {
@@ -21,6 +30,8 @@ pub fn set_starts_with_windows(enabled: bool) {
         registry::delete(RUN_KEY, APP_ID);
     } else if let Some(command) = command() {
         registry::set_string(RUN_KEY, APP_ID, &command);
+        // Without a state, an entry is on.
+        registry::delete(APPROVED_KEY, APP_ID);
     }
 }
 
@@ -59,4 +70,16 @@ fn command() -> Option<String> {
 
 fn app_key() -> String {
     format!(r"Software\{APP_ID}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_manager_turns_an_entry_off_with_an_odd_state() {
+        assert!(is_approved(&[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        assert!(is_approved(&[6, 0, 0, 0]));
+        assert!(!is_approved(&[3, 0, 0, 0, 0x40, 0x2F, 0x9A, 0x11, 0x5C, 0x6D, 0xDB, 1]));
+    }
 }

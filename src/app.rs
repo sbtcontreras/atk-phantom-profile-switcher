@@ -43,6 +43,9 @@ const DEVICES_SETTLE_MS: u32 = 1000;
 const BATTERY_EVERY_MS: u32 = 15 * 60 * 1000;
 /// The low-battery warnings, highest first.
 const LOW_BATTERY: [u8; 2] = [15, 5];
+/// From here the battery was charged, and the warnings start over; a reading that wavers around a
+/// threshold does not repeat them.
+const RECOVERED_BATTERY: u8 = 20;
 
 const HUB_URL: &str = "https://hub.atk.pro/";
 
@@ -122,7 +125,10 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
             with_app(|app| app.on_update(update::take_answer(wparam, lparam)));
         }
         WM_INSTALLED => {
-            with_app(|app| app.on_installed(install::take_outcome(wparam)));
+            // Opening a page may handle messages, so it is done without the state borrowed.
+            if with_app(|app| app.on_installed(install::take_outcome(wparam))) == Some(true) {
+                open_url(update::RELEASE_PAGE);
+            }
         }
         WM_TIMER => {
             with_app(|app| app.on_timer(wparam));
@@ -142,10 +148,7 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM
         }
         _ if message == TASKBAR_CREATED.get() => {
             // Explorer restarted: the icon goes back to the tray.
-            with_app(|app| {
-                app.tray.forget();
-                app.show();
-            });
+            with_app(App::show);
         }
         // SAFETY: everything else, as Windows does it.
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },
@@ -359,7 +362,8 @@ impl App {
         }
     }
 
-    fn on_installed(&mut self, outcome: install::Outcome) {
+    /// Tells how the install ended; `true` if the release's page must open.
+    fn on_installed(&mut self, outcome: install::Outcome) -> bool {
         let lang = self.lang;
         self.install = Install::Idle;
         match outcome {
@@ -377,11 +381,9 @@ impl App {
             install::Outcome::NotAuthentic => {
                 self.tray.warn(lang.update_failed(), lang.update_not_authentic())
             }
-            install::Outcome::ByHand => {
-                open_url(update::RELEASE_PAGE);
-                self.tray.warn(lang.update_failed(), lang.update_by_hand());
-            }
+            install::Outcome::ByHand => self.tray.warn(lang.update_failed(), lang.update_by_hand()),
         }
+        outcome == install::Outcome::ByHand
     }
 
     /// The latest release known, when it is newer than this one.
@@ -519,7 +521,7 @@ impl App {
 /// Each threshold warns once per discharge, below it; charging or recovering starts them over.
 fn low_battery_notice(battery: Option<Battery>, warned: Option<u8>) -> (Option<u8>, Option<u8>) {
     let Some(Battery { percent, charging }) = battery else { return (warned, None) };
-    if charging || percent >= LOW_BATTERY[0] {
+    if charging || percent >= RECOVERED_BATTERY {
         return (None, None);
     }
     match LOW_BATTERY.iter().copied().filter(|t| percent < *t).min() {
@@ -571,6 +573,13 @@ mod tests {
     fn at_a_threshold_it_does_not_warn_yet() {
         assert_eq!(low_battery_notice(battery(15, false), None), (None, None));
         assert_eq!(low_battery_notice(battery(5, false), Some(15)), (Some(15), None));
+    }
+
+    #[test]
+    fn a_reading_that_wavers_does_not_warn_again() {
+        assert_eq!(low_battery_notice(battery(15, false), Some(15)), (Some(15), None));
+        assert_eq!(low_battery_notice(battery(14, false), Some(15)), (Some(15), None));
+        assert_eq!(low_battery_notice(battery(20, false), Some(15)), (None, None));
     }
 
     #[test]

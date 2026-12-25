@@ -22,13 +22,11 @@ pub struct Tray {
     message: u32,
     /// The icon the tray shows: it lives until another replaces it.
     icon: Option<Icon>,
-    /// Whether the tray has it (Explorer forgets it when it restarts).
-    added: bool,
 }
 
 impl Tray {
     pub fn new(window: HWND, message: u32) -> Tray {
-        Tray { window, message, icon: None, added: false }
+        Tray { window, message, icon: None }
     }
 
     /// Shows the badge of `slot` (a question mark when unknown) with `tooltip`.
@@ -41,8 +39,10 @@ impl Tray {
         fill(&mut data.szTip, tooltip);
         // SAFETY: `data` is complete, and its icon lives until the next one replaces it.
         unsafe {
-            if !self.added || Shell_NotifyIconW(NIM_MODIFY, &data) == 0 {
-                self.added = Shell_NotifyIconW(NIM_ADD, &data) != 0;
+            // Only the tray knows whether it has the icon: Explorer loses it when it restarts, but
+            // says it restarted also when only the scaling changed.
+            if Shell_NotifyIconW(NIM_MODIFY, &data) == 0 {
+                Shell_NotifyIconW(NIM_ADD, &data);
                 // Version 4: clicks and keys as everywhere else in Windows (NIN_SELECT, and
                 // WM_CONTEXTMENU with the icon's position).
                 data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
@@ -50,11 +50,6 @@ impl Tray {
             }
         }
         self.icon = icon;
-    }
-
-    /// Explorer restarted: the tray no longer has the icon.
-    pub fn forget(&mut self) {
-        self.added = false;
     }
 
     pub fn warn(&self, title: &str, body: &str) {
@@ -75,10 +70,9 @@ impl Tray {
         unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
     }
 
-    pub fn remove(&mut self) {
+    pub fn remove(&self) {
         // SAFETY: `data` names this window's icon.
         unsafe { Shell_NotifyIconW(NIM_DELETE, &self.data()) };
-        self.added = false;
     }
 
     /// The side of a small icon at the screen's scaling: 16 px at 100%, 24 at 150%…

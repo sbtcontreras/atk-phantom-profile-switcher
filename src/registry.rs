@@ -6,9 +6,9 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
-    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegGetValueW,
-    RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_ROUTINE_FLAGS, REG_SZ,
+    REG_VALUE_TYPE, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW,
+    RegDeleteKeyValueW, RegGetValueW, RegSetValueExW,
 };
 
 use crate::win::wide;
@@ -34,38 +34,43 @@ pub fn dword(path: &str, name: &str) -> Option<u32> {
 
 /// The string `name` under `path`, if it is there.
 pub fn string(path: &str, name: &str) -> Option<String> {
+    let bytes = bytes(path, name, RRF_RT_REG_SZ)?;
+    let units = bytes.as_chunks::<2>().0.iter().map(|unit| u16::from_le_bytes(*unit));
+    let text: Vec<u16> = units.take_while(|unit| *unit != 0).collect();
+    Some(String::from_utf16_lossy(&text))
+}
+
+/// The binary value `name` under `path`, if it is there.
+pub fn binary(path: &str, name: &str) -> Option<Vec<u8>> {
+    bytes(path, name, RRF_RT_REG_BINARY)
+}
+
+/// The bytes of `name` under `path`, if it is there and of `kind`.
+fn bytes(path: &str, name: &str, kind: REG_ROUTINE_FLAGS) -> Option<Vec<u8>> {
     let (path, name) = (wide(path), wide(name));
-    let mut size = 0u32;
-    // SAFETY: NUL-terminated strings; without a buffer, Windows only says the size in bytes.
-    let sized = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            path.as_ptr(),
-            name.as_ptr(),
-            RRF_RT_REG_SZ,
-            null_mut(),
-            null_mut(),
-            &mut size,
-        )
+    let read = |buffer: *mut u8, size: &mut u32| {
+        // SAFETY: NUL-terminated strings, and `size` bytes of room in `buffer`; without a buffer,
+        // Windows only says the size.
+        unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                name.as_ptr(),
+                kind,
+                null_mut(),
+                buffer.cast(),
+                size,
+            )
+        }
     };
-    if sized != ERROR_SUCCESS {
+    let mut size = 0u32;
+    if read(null_mut(), &mut size) != ERROR_SUCCESS {
         return None;
     }
-    let mut text = vec![0u16; (size as usize).div_ceil(2)];
-    // SAFETY: `text` has room for `size` bytes; Windows ends the string with a NUL.
-    let read = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            path.as_ptr(),
-            name.as_ptr(),
-            RRF_RT_REG_SZ,
-            null_mut(),
-            text.as_mut_ptr().cast(),
-            &mut size,
-        )
-    };
-    let len = text.iter().position(|unit| *unit == 0).unwrap_or(text.len());
-    (read == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&text[..len]))
+    let mut bytes = vec![0u8; size as usize];
+    let result = read(bytes.as_mut_ptr(), &mut size);
+    bytes.truncate(size as usize);
+    (result == ERROR_SUCCESS).then_some(bytes)
 }
 
 pub fn set_dword(path: &str, name: &str, value: u32) {
@@ -121,7 +126,7 @@ impl Drop for Key {
 
 #[cfg(test)]
 mod tests {
-    use windows_sys::Win32::System::Registry::RegDeleteKeyW;
+    use windows_sys::Win32::System::Registry::{REG_BINARY, RegDeleteKeyW};
 
     use super::*;
 
@@ -135,6 +140,10 @@ mod tests {
         assert_eq!(string(KEY, "Text").as_deref(), Some(r#""C:\Apps\Phantom Switch\PhantomSwitch.exe""#));
         assert_eq!(dword(KEY, "Number"), Some(7));
         assert_eq!(string(KEY, "Number"), None);
+        assert_eq!(binary(KEY, "Number"), None);
+        set(KEY, "Binary", REG_BINARY, &[3, 0, 9]);
+        assert_eq!(binary(KEY, "Binary"), Some(vec![3, 0, 9]));
+        delete(KEY, "Binary");
         delete(KEY, "Text");
         delete(KEY, "Number");
         assert_eq!(string(KEY, "Text"), None);
