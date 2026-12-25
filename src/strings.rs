@@ -195,6 +195,9 @@ impl Lang {
                 Sensor::Basic => self.pick("sensor básico", "basic sensor"),
                 Sensor::Competitive => self.pick("sensor competitivo", "competitive sensor"),
                 Sensor::Max => self.pick("sensor MAX", "MAX sensor"),
+                Sensor::Max13K => self.pick("sensor MAX 13K", "MAX 13K sensor"),
+                Sensor::Max20K => self.pick("sensor MAX 20K", "MAX 20K sensor"),
+                Sensor::Sync => "ApexShark Sync",
             }
             .to_owned()
         });
@@ -248,6 +251,8 @@ mod tests {
         assert_eq!(Lang::English.profile_details(&full), "4000\u{a0}Hz · 1600\u{a0}DPI · competitive sensor");
         let split = Profile { polling_hz: None, dpi: Some((800, 1600)), sensor: None };
         assert_eq!(Lang::English.profile_details(&split), "800×1600\u{a0}DPI");
+        let synced = Profile { sensor: Some(Sensor::Sync), ..Profile::default() };
+        assert_eq!(Lang::Spanish.profile_details(&synced), "ApexShark Sync");
     }
 
     #[test]

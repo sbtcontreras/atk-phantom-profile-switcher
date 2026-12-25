@@ -10,7 +10,8 @@
 //! The checksum is the sum of bytes 1 to 62. The route is 0 for the wired mouse and 1 for the
 //! mouse through its receiver: with 0, the receiver answers for itself, all zeros. The answer
 //! (without the report number) repeats the command in byte 4 and carries its data from byte 6;
-//! the receiver first sends a wait notice (`72 02 …`) that does not repeat it.
+//! the receiver first sends a wait notice (`72 02 …`) that does not repeat it. Byte 1 says how it
+//! went: `ff` is a refusal, and its data means nothing.
 
 use super::Connection;
 
@@ -20,6 +21,8 @@ pub const PACKET_LEN: usize = 63;
 const HEADER: u8 = 0x72;
 /// Where an answer's data starts.
 const DATA: usize = 6;
+/// What byte 1 of an answer says when the mouse refuses the request.
+const REFUSED: u8 = 0xFF;
 
 /// Where the DPI table is in the active profile's memory: the active level, a byte this app does
 /// not read (8 on the tested mouse) and, per level, 8 bytes (16-bit horizontal and vertical DPI,
@@ -27,9 +30,11 @@ const DATA: usize = 6;
 pub const DPI_TABLE: u16 = 1;
 /// Where the active profile's sensor mode ("Sensor Sampling Rate" in ATK HUB) is.
 pub const SENSOR_MODE: u16 = 74;
-/// Bit of the mouse's features: it has the 13K mode, and then the sensor mode is not at
-/// `SENSOR_MODE`.
+/// Bit of the mouse's features: its MAX mode can be 13K or 20K (firmware 1.1.8), and then the
+/// sensor mode is read with `Request::Performance`, not at `SENSOR_MODE`.
 pub const FEATURE_FPS_13K: u8 = 8;
+/// Bit of the mouse's features: it has ApexShark Sync (firmware 1.1.9), which `Request::Sync` reads.
+pub const FEATURE_SYNC: u8 = 128;
 
 /// One of the mouse's 4 profiles: 1 to 4, as in ATK HUB (0 to 3 in the mouse).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -64,6 +69,10 @@ pub enum Request {
     Battery,
     Charging,
     Features,
+    /// The sensor mode of a mouse with `FEATURE_FPS_13K`.
+    Performance,
+    /// Whether ApexShark Sync is on, in a mouse with `FEATURE_SYNC`.
+    Sync,
     /// Up to 10 bytes of the active profile's memory.
     Memory {
         address: u16,
@@ -79,7 +88,9 @@ impl Request {
             Request::Activate(_) => 10,
             Request::Charging => 15,
             Request::Memory { .. } => 23,
+            Request::Performance => 37,
             Request::Features => 177,
+            Request::Sync => 190,
         }
     }
 
@@ -90,6 +101,9 @@ impl Request {
             Request::Activate(slot) => (3, 1, vec![slot.0 - 1]),
             Request::Battery | Request::Charging => (2, 1, vec![]),
             Request::Features => (3, 1, vec![]),
+            // These two commands also write: the first byte of their data is 0 to read, 1 to write.
+            Request::Performance => (5, 3, vec![0]),
+            Request::Sync => (3, 1, vec![0]),
             Request::Memory { address, len } => {
                 let [low, high] = address.to_le_bytes();
                 (10, 13, vec![low, high, len])
@@ -114,10 +128,20 @@ impl Request {
         p
     }
 
-    /// The data of `report` (without the report number) if it answers this request.
+    /// The data of `report` (without the report number) if it answers this request; none of it if
+    /// the mouse refused.
     pub fn answer(self, report: &[u8]) -> Option<&[u8]> {
-        let command = self.command();
-        (report.len() > DATA && report[4] == command).then(|| &report[DATA..])
+        if report.len() <= DATA || report[4] != self.command() {
+            return None;
+        }
+        if report[1] == REFUSED {
+            return Some(&[]);
+        }
+        let data = &report[DATA..];
+        // A read of memory repeats where it read: a late answer to another one is not this one's.
+        let (.., asked) = self.parameters();
+        let mine = !matches!(self, Request::Memory { .. }) || data.starts_with(&asked);
+        mine.then_some(data)
     }
 }
 
@@ -160,10 +184,16 @@ pub fn dpi(entry: &[u8]) -> Option<(u16, u16)> {
 pub enum Sensor {
     /// "Basic Mode": low power.
     Basic,
-    /// "ATK Shard Competitive Firmware".
+    /// "ATK ApexShark Competitive Firmware".
     Competitive,
-    /// "ATK Shard Competitive Firmware MAX".
+    /// "ATK ApexShark Competitive Firmware MAX".
     Max,
+    /// The MAX mode at 13,000 readings per second.
+    Max13K,
+    /// The MAX mode at 20,000 readings per second.
+    Max20K,
+    /// "ApexShark Sync", which takes the place of the others while it is on.
+    Sync,
 }
 
 /// The sensor mode stored at `SENSOR_MODE`.
@@ -174,6 +204,22 @@ pub fn sensor(mode: u8) -> Option<Sensor> {
         5 => Some(Sensor::Max),
         _ => None,
     }
+}
+
+/// The sensor mode, from the answer to `Request::Performance`.
+pub fn performance(data: &[u8]) -> Option<Sensor> {
+    match data {
+        [_, 0, ..] => Some(Sensor::Basic),
+        [_, 1, ..] => Some(Sensor::Competitive),
+        [_, 2, 0, ..] => Some(Sensor::Max13K),
+        [_, 2, ..] => Some(Sensor::Max20K),
+        _ => None,
+    }
+}
+
+/// Whether ApexShark Sync is on, from the answer to `Request::Sync`.
+pub fn sync(data: &[u8]) -> bool {
+    matches!(data, [_, on, ..] if *on != 0)
 }
 
 #[cfg(test)]
@@ -239,6 +285,41 @@ mod tests {
         let answer = captured("72 00 0a 00 17 0d 4a 00 01 04");
         let data = Request::Memory { address: SENSOR_MODE, len: 1 }.answer(&answer);
         assert_eq!(data.and_then(|d| memory(d, 1)), Some(&[4u8][..]));
+    }
+
+    #[test]
+    fn a_late_answer_about_another_address_is_not_taken() {
+        let level = captured("72 00 0a 00 17 0d 01 00 01 00");
+        assert_eq!(Request::Memory { address: SENSOR_MODE, len: 1 }.answer(&level), None);
+        assert!(Request::Memory { address: DPI_TABLE, len: 1 }.answer(&level).is_some());
+    }
+
+    #[test]
+    fn a_refusal_carries_no_data() {
+        let refused = captured("72 ff 14 00 09 12 01 00 05");
+        assert_eq!(Request::Active.answer(&refused), Some(&[][..]));
+        assert_eq!(active(&[]), None);
+    }
+
+    /// As ATK HUB 3.2.38 builds and reads them: not captured from a mouse.
+    #[test]
+    fn reads_the_modes_of_firmware_1_1_8_and_later_without_writing() {
+        let mode = Request::Performance.packet(Connection::Wired);
+        assert_eq!(&mode[1..9], &[0x72, 5, 0, 0, 37, 3, 0, 0]);
+        let on = Request::Sync.packet(Connection::Wireless);
+        assert_eq!(&on[1..9], &[0x72, 3, 0, 1, 190, 1, 0, 0]);
+
+        let performance = |hex| Request::Performance.answer(&captured(hex)).and_then(performance);
+        assert_eq!(performance("72 00 05 00 25 03 00 00 00"), Some(Sensor::Basic));
+        assert_eq!(performance("72 00 05 00 25 03 00 01 00"), Some(Sensor::Competitive));
+        assert_eq!(performance("72 00 05 00 25 03 00 02 00"), Some(Sensor::Max13K));
+        assert_eq!(performance("72 00 05 00 25 03 00 02 01"), Some(Sensor::Max20K));
+        assert_eq!(performance("72 ff 05 00 25 03 00 02 01"), None);
+
+        let sync = |hex| Request::Sync.answer(&captured(hex)).map(sync);
+        assert_eq!(sync("72 00 03 00 be 03 00 01"), Some(true));
+        assert_eq!(sync("72 00 03 00 be 03 00 00"), Some(false));
+        assert_eq!(sync("72 ff 03 00 be 03 00 01"), Some(false));
     }
 
     #[test]

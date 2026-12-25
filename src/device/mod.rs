@@ -6,7 +6,7 @@ mod protocol;
 
 use std::time::Duration;
 
-use protocol::{FEATURE_FPS_13K, REPORT_ID, Request};
+use protocol::{FEATURE_FPS_13K, FEATURE_SYNC, REPORT_ID, Request};
 pub use protocol::{Sensor, Slot};
 
 /// Vendors of ATK's interfaces.
@@ -14,7 +14,7 @@ const VENDORS: [u16; 2] = [0x373B, 0x3554];
 /// The command interface of BITMOUSE mice: usage page and usage.
 const INTERFACE: (u16, u16) = (0xFF05, 1);
 /// The wired Phantom; any other product with that interface is a receiver.
-const WIRED: [u16; 2] = [0x12CE, 0x1312];
+const WIRED: [u16; 3] = [0x12CE, 0x1312, 0x137E];
 /// How long an answer is waited for (the receiver takes longer than the cable).
 const ANSWER_WAIT: Duration = Duration::from_millis(1500);
 
@@ -29,6 +29,12 @@ pub type Result<T> = std::result::Result<T, Disconnected>;
 pub enum Connection {
     Wired,
     Wireless,
+}
+
+impl Connection {
+    fn of(product: u16) -> Connection {
+        if WIRED.contains(&product) { Connection::Wired } else { Connection::Wireless }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -57,9 +63,8 @@ pub struct Snapshot {
 pub struct Phantom {
     link: hid::Link,
     connection: Connection,
-    /// Whether the sensor mode is in the profile's memory (from the mouse's features, asked once
-    /// per connection).
-    sensor_in_memory: Option<bool>,
+    /// The mouse's features, asked once per connection.
+    features: Option<u8>,
 }
 
 impl Phantom {
@@ -70,10 +75,8 @@ impl Phantom {
             .filter(|i| VENDORS.contains(&i.vendor) && (i.usage_page, i.usage) == INTERFACE)
             .filter(|i| i.output_len > protocol::PACKET_LEN)
             .find_map(|interface| {
-                let connection =
-                    if WIRED.contains(&interface.product) { Connection::Wired } else { Connection::Wireless };
-                let mut phantom =
-                    Phantom { link: hid::Link::open(&interface)?, connection, sensor_in_memory: None };
+                let connection = Connection::of(interface.product);
+                let mut phantom = Phantom { link: hid::Link::open(&interface)?, connection, features: None };
                 matches!(phantom.active_slot(), Ok(Some(_))).then_some(phantom)
             })
     }
@@ -117,14 +120,18 @@ impl Phantom {
         Ok(self.read_memory(protocol::dpi_entry(level[0]), 4)?.and_then(|entry| protocol::dpi(&entry)))
     }
 
-    /// The sensor mode; `None` when this mouse keeps it somewhere this app does not know.
+    /// The sensor mode, asked where this mouse's firmware keeps it.
     fn sensor(&mut self) -> Result<Option<Sensor>> {
-        if self.sensor_in_memory.is_none() {
-            let features = self.ask(Request::Features)?.and_then(|data| data.first().copied());
-            self.sensor_in_memory = features.map(|bits| bits & FEATURE_FPS_13K == 0);
+        if self.features.is_none() {
+            self.features = self.ask(Request::Features)?.and_then(|data| data.first().copied());
         }
-        if self.sensor_in_memory != Some(true) {
-            return Ok(None);
+        let Some(features) = self.features else { return Ok(None) };
+        if features & FEATURE_SYNC != 0 && self.ask(Request::Sync)?.is_some_and(|data| protocol::sync(&data))
+        {
+            return Ok(Some(Sensor::Sync));
+        }
+        if features & FEATURE_FPS_13K != 0 {
+            return Ok(self.ask(Request::Performance)?.and_then(|data| protocol::performance(&data)));
         }
         Ok(self.read_memory(protocol::SENSOR_MODE, 1)?.and_then(|mode| protocol::sensor(mode[0])))
     }
@@ -139,5 +146,21 @@ impl Phantom {
         let packet = request.packet(self.connection);
         self.link
             .exchange(REPORT_ID, &packet, ANSWER_WAIT, |report| request.answer(report).map(<[u8]>::to_vec))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_cable_from_a_receiver() {
+        // Every "ATK PHANTOM ULTIMATE" of ATK HUB 3.2.38, then two of its receivers.
+        for product in [4814, 4882, 4990] {
+            assert_eq!(Connection::of(product), Connection::Wired);
+        }
+        for product in [4437, 4842] {
+            assert_eq!(Connection::of(product), Connection::Wireless);
+        }
     }
 }
