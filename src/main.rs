@@ -7,9 +7,9 @@
 //!   all drawn with `paint` and `badge`.
 //!
 //! It never listens to the mouse or the keyboard: it talks to the mouse once at start, when asked,
-//! when Windows says a device was plugged in or out, and, through the receiver, for the battery
-//! every 15 minutes. Once a day at most, `update` asks GitHub for the latest version's number;
-//! it downloads one only when the user chooses to update.
+//! when Windows says a device was plugged in or out, and, through the receiver, every 15 minutes
+//! for the battery, or for a mouse that was asleep. Once a day at most, `update` asks GitHub for
+//! the latest version's number; it downloads one only when the user chooses to update.
 
 #![windows_subsystem = "windows"]
 

@@ -94,7 +94,8 @@ Phantom Switch is built to go unnoticed.
 - **At rest it does nothing.** Zero CPU and about 2 MB of memory. The notice only animates while it
   is on screen.
 - **It talks to the mouse only when needed:** once at start, when you use the icon, when a device
-  is plugged in or out, and, through the receiver, to check the battery every 15 minutes.
+  is plugged in or out, and, through the receiver, every 15 minutes to check the battery (or
+  whether a mouse that was asleep answers now).
 - **It asks GitHub for the latest version once a day at most**: a single request for the number
   of the latest release, on a thread that ends with it (without a connection, it tries again an
   hour later). Nothing else is sent, and nothing is downloaded until you choose to update; then
@@ -116,7 +117,8 @@ Phantom Switch is built to go unnoticed.
 
 Phantom Switch talks to the mouse over HID with the same requests as ATK HUB's web app, read from
 its public code. The protocol is documented in [`src/device/protocol.rs`](src/device/protocol.rs)
-and tested against real answers from the mouse:
+and tested against real answers from the mouse, but for `37` and `190`, which its newest firmware
+added:
 
 | Command | Purpose |
 |---:|---|
@@ -124,7 +126,9 @@ and tested against real answers from the mouse:
 | `10` | Activate a profile |
 | `7` · `15` | Battery · whether it is charging |
 | `23` | Read the active profile's memory: DPI table and sensor mode |
+| `37` | Read the sensor mode, from firmware 1.1.8 |
 | `177` | The mouse's features |
+| `190` | Read whether ApexShark Sync is on, from firmware 1.1.9 |
 
 It is written in Rust; its one dependency is [`windows-sys`](https://crates.io/crates/windows-sys),
 the bindings to the Windows API (an update's signature is checked with Windows' own cryptography):

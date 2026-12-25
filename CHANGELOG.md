@@ -4,6 +4,29 @@ All notable changes to Phantom Switch. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Each release's notes on GitHub are its section here.
 
+## [1.2.0] - 2026-12-25
+
+### Added
+
+- The sensor modes of the ATK Phantom Ultimate's new firmware: from 1.1.8, whether the MAX sensor is at 13K or 20K; from 1.1.9, **ApexShark Sync**. Without this, the mode would have gone from the menu after updating the mouse.
+- The newest ATK Phantom Ultimate, wired.
+- The menu says when the mouse is not found or is not answering.
+
+### Fixed
+
+- Plugging the cable in or out looks for the mouse again on whichever connection it uses now, instead of staying with the old one until the next click. If the mouse takes longer to come back, it is looked for again within 15 minutes, or as soon as you use the app.
+- A mouse that was asleep when Windows started is found within 15 minutes, or as soon as you use the app, and its battery is watched from then on.
+- A click goes back to the profile you were using even if the mouse was out of reach in between.
+- A switch is announced only when the mouse says the profile you asked for is active, and a second right-click no longer opens the menu twice.
+- The tray icon keeps changing after the display scaling does.
+- **Start with Windows** shows as off when it was turned off in Task Manager, and choosing it turns it back on.
+- A battery wavering around 15% warns once.
+- A passing error at GitHub no longer hides a new version that had already been found.
+
+### Note
+
+What depends on the new firmware follows ATK HUB's own code; it is not yet verified on a mouse that has it. Finding the mouse again after the cable or a sleep is covered by tests, not yet by trying it on the mouse.
+
 ## [1.1.1] - 2026-12-22
 
 ### Changed
@@ -91,6 +114,7 @@ This is a pre-release: every read is verified on a real ATK Phantom Ultimate (BI
 
 This is a pre-release: every read is verified on a real ATK Phantom Ultimate (BITMOUSE firmware), wired and through its 8K receiver, but switching from the app is not yet.
 
+[1.2.0]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.2.0
 [1.1.1]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.1.1
 [1.1.0]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.1.0
 [1.0.0]: https://github.com/sbtcontreras/atk-phantom-profile-switcher/releases/tag/v1.0.0
