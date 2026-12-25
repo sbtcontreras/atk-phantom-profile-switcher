@@ -3,7 +3,6 @@
 
 use std::ffi::c_void;
 use std::mem::size_of;
-use std::ops::Range;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Networking::WinHttp::{
@@ -22,24 +21,27 @@ pub const SITE: &str = "https://github.com";
 /// How long each step waits (finding GitHub, connecting, each part of its answer).
 const TIMEOUT_MS: i32 = 15_000;
 
-/// Where `url` leads, read without following it; `None` when it is not there.
+/// Where `url` leads, read without following it; `None` when GitHub answers without a redirect.
 pub fn redirect(url: &str) -> Result<Option<String>, Unreachable> {
     let exchange = Exchange::send("HEAD", url, false)?;
-    if is_there(exchange.status()?, 300..400)? { Ok(exchange.location()) } else { Ok(None) }
+    if !(300..400).contains(&exchange.status()?) {
+        return Ok(None);
+    }
+    Ok(exchange.location())
 }
 
 /// What the file at `url` holds; `None` when it is not there, or is larger than `limit`.
 pub fn download(url: &str, limit: usize) -> Result<Option<Vec<u8>>, Unreachable> {
     let exchange = Exchange::send("GET", url, true)?;
-    if is_there(exchange.status()?, 200..201)? { exchange.body(limit) } else { Ok(None) }
+    if is_there(exchange.status()?)? { exchange.body(limit) } else { Ok(None) }
 }
 
-/// Whether an answer with `status` is an `expected` one, or says that there is nothing there. Any
-/// other (GitHub is overloaded, or answers too many) says nothing: it is asked again later.
-fn is_there(status: u32, expected: Range<u32>) -> Result<bool, Unreachable> {
+/// Whether an answer with `status` brings the file, or says that it is not there. Any other
+/// (GitHub is overloaded, say) tells nothing about it.
+fn is_there(status: u32) -> Result<bool, Unreachable> {
     match status {
+        200 => Ok(true),
         404 => Ok(false),
-        status if expected.contains(&status) => Ok(true),
         _ => Err(Unreachable),
     }
 }
@@ -177,12 +179,10 @@ mod tests {
 
     #[test]
     fn only_a_404_says_that_it_is_not_there() {
-        assert_eq!(is_there(302, 300..400), Ok(true));
-        assert_eq!(is_there(200, 200..201), Ok(true));
-        assert_eq!(is_there(404, 300..400), Ok(false));
+        assert_eq!(is_there(200), Ok(true));
+        assert_eq!(is_there(404), Ok(false));
         for status in [403, 429, 500, 503] {
-            assert_eq!(is_there(status, 300..400), Err(Unreachable));
-            assert_eq!(is_there(status, 200..201), Err(Unreachable));
+            assert_eq!(is_there(status), Err(Unreachable));
         }
     }
 }

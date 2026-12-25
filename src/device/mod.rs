@@ -82,26 +82,22 @@ impl Phantom {
     /// The first ATK interface that answers which profile is active, the cable's before a
     /// receiver's. `silent` just did not answer: it is not waited for again.
     pub fn find(silent: Option<&Phantom>) -> Search {
-        let mut interfaces = hid::interfaces();
-        interfaces.retain(|i| {
-            VENDORS.contains(&i.vendor)
-                && (i.usage_page, i.usage) == INTERFACE
-                && i.output_len > protocol::PACKET_LEN
-        });
-        interfaces.sort_by_key(|i| Connection::of(i.product) == Connection::Wireless);
+        let (wired, wireless): (Vec<_>, Vec<_>) = hid::interfaces()
+            .into_iter()
+            .filter(|i| VENDORS.contains(&i.vendor) && (i.usage_page, i.usage) == INTERFACE)
+            .filter(|i| i.output_len > protocol::PACKET_LEN)
+            .partition(|i| Connection::of(i.product) == Connection::Wired);
         let mut search = Search::Absent;
-        for interface in interfaces {
+        for interface in wired.into_iter().chain(wireless) {
+            search = Search::Silent;
             if silent.is_some_and(|phantom| phantom.path == interface.path) {
-                search = Search::Silent;
                 continue;
             }
             let Some(link) = hid::Link::open(&interface) else { continue };
             let connection = Connection::of(interface.product);
             let mut phantom = Phantom { path: interface.path, link, connection, features: None };
-            match phantom.active() {
-                Ok(Some(active)) => return Search::Found(phantom, active),
-                Ok(None) => search = Search::Silent,
-                Err(Disconnected) => {}
+            if let Ok(Some(active)) = phantom.active() {
+                return Search::Found(phantom, active);
             }
         }
         search

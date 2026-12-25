@@ -1,5 +1,6 @@
 //! The protocol of the ATK Phantom Ultimate (BITMOUSE firmware), as ATK HUB uses it: how each
-//! request is built and how its answer is read. No I/O, so it is tested with real answers.
+//! request is built and how its answer is read. No I/O, so it is tested with real answers, but for
+//! commands 37 and 190, taken from ATK HUB's code.
 //!
 //! Each request is report 8, 63 bytes long:
 //!

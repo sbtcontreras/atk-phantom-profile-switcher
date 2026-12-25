@@ -17,9 +17,7 @@ pub enum Job {
     /// Read what it has, to open the menu.
     Menu,
     /// Go back to the profile used before the active one.
-    Back {
-        previous: Option<Slot>,
-    },
+    Back(History),
     Activate(Slot),
     /// Only the battery, and only through the receiver: without the mouse already found, nothing.
     Battery,
@@ -27,7 +25,7 @@ pub enum Job {
 
 impl Job {
     pub fn switches(self) -> bool {
-        matches!(self, Job::Back { .. } | Job::Activate(_))
+        matches!(self, Job::Back(_) | Job::Activate(_))
     }
 }
 
@@ -96,7 +94,7 @@ fn run(receiver: &Receiver<Job>, window: isize, message: u32) {
     for job in receiver {
         let outcome = match job {
             Job::Battery => battery(&mut mouse),
-            Job::Refresh | Job::Menu | Job::Back { .. } | Job::Activate(_) => Some(read(&mut mouse, job)),
+            Job::Refresh | Job::Menu | Job::Back(_) | Job::Activate(_) => Some(read(&mut mouse, job)),
         };
         let Some(outcome) = outcome else { continue };
         let reply = Box::into_raw(Box::new(Reply { job, outcome }));
@@ -171,15 +169,36 @@ fn switch_and_read(phantom: &mut Phantom, active: Active, job: Job) -> device::R
 fn target(job: Job, active: Slot) -> Option<Slot> {
     match job {
         Job::Activate(slot) => Some(slot).filter(|slot| *slot != active),
-        Job::Back { previous } => Some(back_from(active, previous)),
+        Job::Back(history) => Some(history.back_from(active)),
         Job::Refresh | Job::Menu | Job::Battery => None,
     }
 }
 
-/// Where the click goes from `active`: the one used before, or the 1 or the 2 while there is none.
-pub fn back_from(active: Slot, previous: Option<Slot>) -> Slot {
-    let [first, second, ..] = Slot::ALL;
-    previous.filter(|p| *p != active).unwrap_or(if active == first { second } else { first })
+/// The profiles used, for the click to go back to the one before.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct History {
+    /// The last one known to be active; it stays while the mouse does not answer.
+    last: Option<Slot>,
+    /// The one used before it.
+    previous: Option<Slot>,
+}
+
+impl History {
+    /// `active` is active now, whoever switched to it: this app, ATK HUB or the mouse itself.
+    pub fn saw(&mut self, active: Slot) {
+        if self.last != Some(active) {
+            self.previous = self.last;
+            self.last = Some(active);
+        }
+    }
+
+    /// Where the click goes from `active`: the one used before, or the 1 or the 2 while there is
+    /// none.
+    pub fn back_from(mut self, active: Slot) -> Slot {
+        self.saw(active);
+        let [first, second, ..] = Slot::ALL;
+        self.previous.unwrap_or(if active == first { second } else { first })
+    }
 }
 
 #[cfg(test)]
@@ -190,27 +209,38 @@ mod tests {
         Slot::ALL[usize::from(number - 1)]
     }
 
+    /// The history of having seen these profiles, in order.
+    fn used(numbers: &[u8]) -> History {
+        let mut history = History::default();
+        numbers.iter().for_each(|number| history.saw(slot(*number)));
+        history
+    }
+
     #[test]
     fn only_a_switch_to_another_profile_writes() {
         assert_eq!(target(Job::Activate(slot(2)), slot(1)), Some(slot(2)));
         assert_eq!(target(Job::Activate(slot(2)), slot(2)), None);
-        assert_eq!(target(Job::Back { previous: Some(slot(4)) }, slot(3)), Some(slot(4)));
+        assert_eq!(target(Job::Back(used(&[4, 3])), slot(3)), Some(slot(4)));
         assert_eq!(target(Job::Refresh, slot(1)), None);
         assert_eq!(target(Job::Menu, slot(1)), None);
     }
 
     #[test]
     fn the_click_goes_back_to_the_one_used_before() {
-        assert_eq!(back_from(slot(2), Some(slot(1))), slot(1));
-        assert_eq!(back_from(slot(1), Some(slot(3))), slot(3));
-        assert_eq!(back_from(slot(3), Some(slot(2))), slot(2));
+        assert_eq!(used(&[1, 2]).back_from(slot(2)), slot(1));
+        assert_eq!(used(&[3, 1]).back_from(slot(1)), slot(3));
+        assert_eq!(used(&[3, 4, 4]).back_from(slot(4)), slot(3));
+        // Contact was lost with the 4 active, and a click went to the 3: the next one goes back.
+        assert_eq!(used(&[3, 4, 4, 3]).back_from(slot(3)), slot(4));
+        // ATK HUB switched from the 4 to the 1, and the app had not seen it.
+        assert_eq!(used(&[3, 4]).back_from(slot(1)), slot(4));
     }
 
     #[test]
     fn without_one_before_it_alternates_the_first_two() {
-        assert_eq!(back_from(slot(1), None), slot(2));
-        assert_eq!(back_from(slot(2), None), slot(1));
-        assert_eq!(back_from(slot(4), None), slot(1));
-        assert_eq!(back_from(slot(2), Some(slot(2))), slot(1));
+        assert_eq!(History::default().back_from(slot(1)), slot(2));
+        assert_eq!(History::default().back_from(slot(2)), slot(1));
+        assert_eq!(History::default().back_from(slot(4)), slot(1));
+        assert_eq!(used(&[2]).back_from(slot(2)), slot(1));
     }
 }

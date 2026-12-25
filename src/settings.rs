@@ -54,12 +54,12 @@ pub fn latest_version() -> Option<Version> {
     Version::parse(&registry::string(&app_key(), LATEST_VERSION)?)
 }
 
+/// A check got an answer; without a version in it, the one known stays.
 pub fn set_update_checked(at: u64, latest: Option<Version>) {
     let key = app_key();
     registry::set_dword(&key, UPDATE_CHECKED, u32::try_from(at).unwrap_or(u32::MAX));
-    match latest {
-        Some(version) => registry::set_string(&key, LATEST_VERSION, &version.to_string()),
-        None => registry::delete(&key, LATEST_VERSION),
+    if let Some(version) = latest {
+        registry::set_string(&key, LATEST_VERSION, &version.to_string());
     }
 }
 

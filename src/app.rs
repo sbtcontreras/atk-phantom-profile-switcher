@@ -25,7 +25,7 @@ use crate::tray::Tray;
 use crate::update::install;
 use crate::update::{self, Answer, Version};
 use crate::win::{open_url, wide};
-use crate::worker::{self, Job, Outcome, Reply, Worker, back_from};
+use crate::worker::{self, History, Job, Outcome, Reply, Worker};
 use crate::{APP_ID, APP_NAME, settings, theme};
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -203,25 +203,6 @@ impl Mouse {
     }
 }
 
-/// The profiles used, for the click to go back to the one before.
-#[derive(Default)]
-struct History {
-    /// The last one known to be active; it stays while the mouse does not answer.
-    last: Option<Slot>,
-    /// The one used before it.
-    previous: Option<Slot>,
-}
-
-impl History {
-    /// `slot` is active now, whoever switched to it: this app, ATK HUB or the mouse itself.
-    fn saw(&mut self, slot: Slot) {
-        if self.last != Some(slot) {
-            self.previous = self.last;
-            self.last = Some(slot);
-        }
-    }
-}
-
 /// Where installing a new version stands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Install {
@@ -300,7 +281,7 @@ impl App {
 
     fn on_tray(&mut self, event: u32, anchor: POINT) {
         match event {
-            NIN_SELECT | NIN_KEYSELECT => self.switch(Job::Back { previous: self.history.previous }),
+            NIN_SELECT | NIN_KEYSELECT => self.switch(Job::Back(self.history)),
             WM_CONTEXTMENU => {
                 self.menu_at = anchor;
                 if !self.menu {
@@ -347,7 +328,8 @@ impl App {
         match answer {
             Ok(latest) => {
                 settings::set_update_checked(update::now(), latest);
-                self.latest = latest;
+                // An answer without a version (GitHub had an error) does not undo the one known.
+                self.latest = latest.or(self.latest);
                 self.check_failed = None;
             }
             Err(_) => self.check_failed = Some(update::now()),
@@ -469,7 +451,7 @@ impl App {
         lines.extend(self.status());
         if let Some(slot) = mouse.slot() {
             lines[0] = format!("{APP_NAME} · {}", lang.profile_name(slot));
-            lines.push(lang.click_hint(back_from(slot, self.history.previous)));
+            lines.push(lang.click_hint(self.history.back_from(slot)));
         }
         lines.join("\n")
     }
@@ -536,25 +518,6 @@ mod tests {
 
     fn battery(percent: u8, charging: bool) -> Option<Battery> {
         Some(Battery { percent, charging })
-    }
-
-    #[test]
-    fn remembers_the_profile_used_before() {
-        let [first, _, third, fourth] = Slot::ALL;
-        let mut history = History::default();
-        history.saw(third);
-        assert_eq!(history.previous, None);
-        history.saw(fourth);
-        history.saw(fourth);
-        assert_eq!(history.previous, Some(third));
-        // Contact lost, then a click: it was 4 and now it is 3, so the next click goes to 4.
-        history.saw(fourth);
-        history.saw(third);
-        assert_eq!(history.previous, Some(fourth));
-        // ATK HUB had switched to 1 before a click went to 4.
-        history.saw(first);
-        history.saw(fourth);
-        assert_eq!(history.previous, Some(first));
     }
 
     #[test]
