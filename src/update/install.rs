@@ -169,10 +169,10 @@ fn start(exe: &Path) -> bool {
 /// leaves things as they were.
 fn replace(exe: &Path, data: &[u8]) -> io::Result<()> {
     let (new, old) = (new(exe), old(exe));
-    fs::write(&new, data)?;
-    // One an earlier update left, if it is still there.
-    let _ = fs::remove_file(&old);
-    let swapped = rename(exe, &old).and_then(|()| {
+    let swapped = fs::write(&new, data).and_then(|()| {
+        // One an earlier update left, if it is still there.
+        let _ = fs::remove_file(&old);
+        rename(exe, &old)?;
         rename(&new, exe).inspect_err(|_| {
             let _ = rename(&old, exe);
         })

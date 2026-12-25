@@ -66,7 +66,7 @@ impl fmt::Display for Version {
     }
 }
 
-/// GitHub could not be asked: no connection, or it did not answer in time.
+/// GitHub could not be asked: no connection, no answer in time, or one that says nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Unreachable;
 
